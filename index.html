@@ -1,138 +1,108 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DIEMS | Disaster Mapping System</title>
-
-    <link rel="stylesheet"
-        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DIEMS | Disaster Intelligence and Emergency Mapping System</title>
+  <meta name="theme-color" content="#0b1f3a">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- Inline icon set (no external icon library needed) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+      <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></symbol>
+      <symbol id="i-thermo" viewBox="0 0 24 24"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></symbol>
+      <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 2.7l5.66 5.65a8 8 0 1 1-11.32 0z"/></symbol>
+      <symbol id="i-wind" viewBox="0 0 24 24"><path d="M9.6 4.6A2 2 0 1 1 11 8H2m10.6 11.4A2 2 0 1 0 14 16H2m15.7-8.3A2.5 2.5 0 1 1 19.5 12H2"/></symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6m5 0V4h4v2"/></symbol>
+    </defs>
+  </svg>
 
-    <header>
-        <div class="brand">
-            <span class="logo">DI</span>
-            <div>
-                <h2>DIEMS</h2>
-                <p>Disaster Intelligence & Emergency Mapping</p>
-            </div>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="ic ic-lg"><use href="#i-pin"/></svg>
+      <div>
+        <h1>DIEMS</h1>
+        <p>Disaster Intelligence and Emergency Mapping System</p>
+      </div>
+    </div>
+    <div id="status" class="status online" role="status" aria-live="polite">
+      <span class="dot"></span><span id="statusText">Online</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="map-wrap" aria-label="Map">
+      <div id="map"></div>
+      <p id="mapMessage" class="map-message" hidden></p>
+    </section>
+
+    <aside class="panel">
+      <form id="searchForm" novalidate>
+        <label for="searchInput">Search a place</label>
+        <div class="row">
+          <input id="searchInput" type="search" maxlength="100" autocomplete="off"
+                 placeholder="City, municipality or barangay">
+          <button id="searchBtn" type="submit" class="btn primary">
+            <svg class="ic"><use href="#i-search"/></svg>Search
+          </button>
         </div>
+        <label class="check"><input type="checkbox" id="phOnly" checked> Philippines only</label>
+        <p id="searchMsg" class="msg" role="status" hidden></p>
+        <ul id="results" class="results"></ul>
+      </form>
 
-        <div class="connection">
-            <span id="connectionDot"></span>
-            <span id="connectionText">Checking connection...</span>
+      <div>
+        <button id="locateBtn" type="button" class="btn block">
+          <svg class="ic"><use href="#i-locate"/></svg>Use my current location
+        </button>
+        <p id="locMsg" class="msg" role="status" hidden></p>
+      </div>
+
+      <section>
+        <h2>Selected location</h2>
+        <p id="locName" class="loc-name"></p>
+        <dl class="coords">
+          <div><dt>Latitude</dt><dd id="lat">–</dd></div>
+          <div><dt>Longitude</dt><dd id="lon">–</dd></div>
+        </dl>
+      </section>
+
+      <section>
+        <h2>Weather</h2>
+        <p id="weatherMsg" class="msg" role="status">Select a location to see its weather.</p>
+        <p id="weatherBadge" class="badge" hidden></p>
+        <div class="cards">
+          <div class="card"><svg class="ic"><use href="#i-thermo"/></svg><span class="lbl">Temperature</span><span class="val" id="tempVal">–</span></div>
+          <div class="card"><svg class="ic"><use href="#i-drop"/></svg><span class="lbl">Rainfall (past hour)</span><span class="val" id="rainVal">–</span></div>
+          <div class="card"><svg class="ic"><use href="#i-wind"/></svg><span class="lbl">Wind speed</span><span class="val" id="windVal">–</span></div>
+          <div class="card"><svg class="ic"><use href="#i-cloud"/></svg><span class="lbl">Conditions</span><span class="val" id="condVal">–</span></div>
         </div>
-    </header>
+      </section>
 
-    <main class="container">
+      <section>
+        <h2>Saved locations</h2>
+        <ul id="savedList" class="saved"></ul>
+        <button id="clearBtn" type="button" class="btn ghost">
+          <svg class="ic"><use href="#i-trash"/></svg>Clear saved data
+        </button>
+      </section>
 
-        <section class="welcome">
-            <div>
-                <h1>Disaster Monitoring Dashboard</h1>
-                <p>Monitor your surroundings and stay informed.</p>
-            </div>
-            <span class="system-label">COMMUNITY MONITORING</span>
-        </section>
+      <p class="disclaimer">
+        DIEMS shows general weather information for awareness only. It does not predict disasters,
+        send alerts or contact rescue teams. For official warnings, check your local disaster
+        agency or weather bureau.
+      </p>
+    </aside>
+  </main>
 
-        <section class="weather-section">
-
-            <div class="weather-card">
-                <div class="card-heading">
-                    <span>Current Weather</span>
-                    <span>☁</span>
-                </div>
-
-                <h2 id="temperature">--°C</h2>
-                <p id="weatherDescription">Waiting for weather data...</p>
-
-                <div class="weather-details">
-                    <div>
-                        <small>Rainfall</small>
-                        <strong id="rainfall">-- mm</strong>
-                    </div>
-                    <div>
-                        <small>Wind Speed</small>
-                        <strong id="windSpeed">-- km/h</strong>
-                    </div>
-                </div>
-
-                <p class="weather-location" id="weatherLocation">
-                    Location not selected
-                </p>
-            </div>
-
-            <div class="location-card">
-                <h3>My Location</h3>
-                <p id="locationStatus">
-                    Your current location is not yet detected.
-                </p>
-
-                <button id="locateBtn">Find My Location</button>
-            </div>
-
-        </section>
-
-        <section class="map-section">
-
-            <div class="map-heading">
-                <div>
-                    <h2>Emergency Map</h2>
-                    <p>Search for a location or select a point on the map.</p>
-                </div>
-            </div>
-
-            <div class="search-container">
-                <input
-                    type="text"
-                    id="searchInput"
-                    placeholder="Search a city, barangay, or municipality..."
-                >
-                <button id="searchBtn">Search</button>
-            </div>
-
-            <div id="map"></div>
-
-            <div class="map-instructions">
-                <span>📍 Click anywhere on the map to check its weather.</span>
-                <span>🖱️ Use the map controls to zoom in and out.</span>
-            </div>
-
-        </section>
-
-        <section class="information-section">
-            <h3>System Information</h3>
-
-            <div class="info-grid">
-                <div class="info-item">
-                    <span>Selected Coordinates</span>
-                    <strong id="coordinates">Not available</strong>
-                </div>
-
-                <div class="info-item">
-                    <span>Last Weather Update</span>
-                    <strong id="lastUpdated">Not available</strong>
-                </div>
-
-                <div class="info-item">
-                    <span>Data Availability</span>
-                    <strong id="dataStatus">Waiting for data</strong>
-                </div>
-            </div>
-        </section>
-
-    </main>
-
-    <footer>
-        <p>DIEMS © 2026 | Disaster Awareness and Mapping System</p>
-        <p>Weather information is provided for awareness, not official warnings.</p>
-    </footer>
-
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="script.js"></script>
-
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+  <script src="script.js"></script>
 </body>
 </html>
