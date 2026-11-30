@@ -1,0 +1,138 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DIEMS | Disaster Mapping System</title>
+
+    <link rel="stylesheet"
+        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <header>
+        <div class="brand">
+            <span class="logo">DI</span>
+            <div>
+                <h2>DIEMS</h2>
+                <p>Disaster Intelligence & Emergency Mapping</p>
+            </div>
+        </div>
+
+        <div class="connection">
+            <span id="connectionDot"></span>
+            <span id="connectionText">Checking connection...</span>
+        </div>
+    </header>
+
+    <main class="container">
+
+        <section class="welcome">
+            <div>
+                <h1>Disaster Monitoring Dashboard</h1>
+                <p>Monitor your surroundings and stay informed.</p>
+            </div>
+            <span class="system-label">COMMUNITY MONITORING</span>
+        </section>
+
+        <section class="weather-section">
+
+            <div class="weather-card">
+                <div class="card-heading">
+                    <span>Current Weather</span>
+                    <span>☁</span>
+                </div>
+
+                <h2 id="temperature">--°C</h2>
+                <p id="weatherDescription">Waiting for weather data...</p>
+
+                <div class="weather-details">
+                    <div>
+                        <small>Rainfall</small>
+                        <strong id="rainfall">-- mm</strong>
+                    </div>
+                    <div>
+                        <small>Wind Speed</small>
+                        <strong id="windSpeed">-- km/h</strong>
+                    </div>
+                </div>
+
+                <p class="weather-location" id="weatherLocation">
+                    Location not selected
+                </p>
+            </div>
+
+            <div class="location-card">
+                <h3>My Location</h3>
+                <p id="locationStatus">
+                    Your current location is not yet detected.
+                </p>
+
+                <button id="locateBtn">Find My Location</button>
+            </div>
+
+        </section>
+
+        <section class="map-section">
+
+            <div class="map-heading">
+                <div>
+                    <h2>Emergency Map</h2>
+                    <p>Search for a location or select a point on the map.</p>
+                </div>
+            </div>
+
+            <div class="search-container">
+                <input
+                    type="text"
+                    id="searchInput"
+                    placeholder="Search a city, barangay, or municipality..."
+                >
+                <button id="searchBtn">Search</button>
+            </div>
+
+            <div id="map"></div>
+
+            <div class="map-instructions">
+                <span>📍 Click anywhere on the map to check its weather.</span>
+                <span>🖱️ Use the map controls to zoom in and out.</span>
+            </div>
+
+        </section>
+
+        <section class="information-section">
+            <h3>System Information</h3>
+
+            <div class="info-grid">
+                <div class="info-item">
+                    <span>Selected Coordinates</span>
+                    <strong id="coordinates">Not available</strong>
+                </div>
+
+                <div class="info-item">
+                    <span>Last Weather Update</span>
+                    <strong id="lastUpdated">Not available</strong>
+                </div>
+
+                <div class="info-item">
+                    <span>Data Availability</span>
+                    <strong id="dataStatus">Waiting for data</strong>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <footer>
+        <p>DIEMS © 2026 | Disaster Awareness and Mapping System</p>
+        <p>Weather information is provided for awareness, not official warnings.</p>
+    </footer>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="script.js"></script>
+
+</body>
+</html>
