@@ -9,7 +9,7 @@
 
 /* ---------- 1. Settings ---------- */
 const DEFAULT_VIEW = { lat: 7.0731, lon: 125.6128, zoom: 11 }; // Davao City
-const KEYS = { weather: "diems.weather", saved: "diems.saved", last: "diems.last" };
+const KEYS = { weather: "diems.weather", saved: "diems.saved", last: "diems.last", situation: "diems.situation" };
 const MAX_SAVED = 8;
 const MAX_WEATHER_CACHE = 20;
 
@@ -27,7 +27,7 @@ const WEATHER_CODES = {
   95: "Thunderstorm", 96: "Thunderstorm with slight hail", 99: "Thunderstorm with heavy hail"
 };
 
-const state = { selected: null, weatherReq: 0, weatherCtrl: null, lastNominatim: 0, lastWeather: null };
+const state = { selected: null, weatherReq: 0, weatherCtrl: null, sitReq: 0, sitCtrl: null, lastNominatim: 0, lastWeather: null };
 let map = null;
 let marker = null;
 
@@ -219,6 +219,7 @@ function selectLocation(lat, lon, name, opts = {}) {
   writeStore(KEYS.last, state.selected);
   $("results").replaceChildren();
   loadWeather();
+  loadSituation();
   if (resolveName && !name) reverseGeocode(state.selected);
 }
 
@@ -321,6 +322,268 @@ async function loadWeather() {
   }
 }
 
+/* ---------- 7b. Situation check (hazard indicators) ----------
+   DIEMS cannot "detect" a disaster. It gathers public data for the area and
+   applies simple, visible rules to show how much attention conditions deserve.
+   Sources: Open-Meteo (24 h forecast), USGS (earthquakes), NASA EONET (events). */
+const LEVELS = ["Normal", "Watch", "Elevated", "High"];
+const LEVEL_TEXT = [
+  "No significant hazard indicators found for this area.",
+  "Some indicators are worth monitoring.",
+  "Elevated indicators found. Check official updates.",
+  "High indicators found. Check official advisories now."
+];
+const QUAKE_RADIUS_KM = 300;
+const EVENT_BOX_DEG = 3; // about 330 km each way
+const SEVERE_EVENT_TYPES = ["severeStorms", "volcanoes", "floods", "landslides"];
+let hazardLayer = null;
+
+function rainLevel(total, peak) {
+  if (total >= 100 || peak >= 30) return 3;
+  if (total >= 50 || peak >= 15) return 2;
+  if (total >= 25 || peak >= 7.5) return 1;
+  return 0;
+}
+const gustLevel = (g) => (g >= 90 ? 3 : g >= 60 ? 2 : g >= 40 ? 1 : 0);
+const heatLevel = (t) => (t >= 52 ? 3 : t >= 42 ? 2 : t >= 38 ? 1 : 0);
+const quakeLevel = (m) => (m >= 6 ? 3 : m >= 5 ? 2 : m >= 4 ? 1 : 0);
+
+async function getForecastIndicators(lat, lon, signal) {
+  const params = new URLSearchParams({
+    latitude: lat.toFixed(4), longitude: lon.toFixed(4),
+    hourly: "precipitation,wind_gusts_10m,weather_code,apparent_temperature",
+    forecast_hours: "24", timezone: "auto"
+  });
+  const data = await fetchJSON("https://api.open-meteo.com/v1/forecast?" + params, signal);
+  const h = data.hourly;
+  if (!h || !Array.isArray(h.precipitation)) throw new Error("Unexpected response");
+  const nums = (a) => (a || []).filter(Number.isFinite);
+  const rain = nums(h.precipitation), gusts = nums(h.wind_gusts_10m);
+  const feels = nums(h.apparent_temperature), codes = nums(h.weather_code);
+  if (!rain.length) throw new Error("No forecast values");
+  const total = rain.reduce((a, b) => a + b, 0);
+  const peak = Math.max(...rain);
+  const gust = gusts.length ? Math.max(...gusts) : 0;
+  const feel = feels.length ? Math.max(...feels) : null;
+  const storm = codes.includes(96) || codes.includes(99) ? 2 : codes.includes(95) ? 1 : 0;
+  return [
+    { title: "Heavy rain and flooding", level: rainLevel(total, peak),
+      summary: `${total.toFixed(1)} mm expected in the next 24 hours (peak ${peak.toFixed(1)} mm/h).`,
+      rule: "Watch: 25 mm or 7.5 mm/h. Elevated: 50 mm or 15 mm/h. High: 100 mm or 30 mm/h." },
+    { title: "Strong wind", level: gustLevel(gust),
+      summary: `Gusts up to ${gust.toFixed(0)} km/h expected in the next 24 hours.`,
+      rule: "Watch: 40 km/h. Elevated: 60 km/h. High: 90 km/h." },
+    { title: "Thunderstorms", level: storm,
+      summary: storm ? "Thunderstorm conditions are in the 24-hour forecast." : "No thunderstorms in the 24-hour forecast.",
+      rule: "Watch: thunderstorm. Elevated: thunderstorm with hail." },
+    { title: "Heat", level: feel === null ? 0 : heatLevel(feel),
+      summary: feel === null ? "No feels-like temperature data." : `Feels-like temperature up to ${feel.toFixed(0)} °C.`,
+      rule: "Watch: 38 °C. Elevated: 42 °C. High: 52 °C." }
+  ];
+}
+
+async function getQuakeIndicator(lat, lon, signal) {
+  const start = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const params = new URLSearchParams({
+    format: "geojson", latitude: lat.toFixed(4), longitude: lon.toFixed(4),
+    maxradiuskm: String(QUAKE_RADIUS_KM), starttime: start, minmagnitude: "2.5",
+    orderby: "magnitude", limit: "30"
+  });
+  const data = await fetchJSON("https://earthquake.usgs.gov/fdsnws/event/1/query?" + params, signal);
+  if (!Array.isArray(data.features)) throw new Error("Unexpected response");
+  const quakes = data.features
+    .filter((f) => f.geometry && f.properties && Number.isFinite(f.properties.mag))
+    .map((f) => ({ lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0],
+      mag: f.properties.mag, place: f.properties.place || "Unknown place", time: f.properties.time }));
+  const max = quakes.length ? quakes[0].mag : 0; // sorted strongest first
+  const count = quakes.length >= 30 ? "30+" : String(quakes.length);
+  return {
+    quakes,
+    indicator: {
+      title: "Earthquakes", level: quakeLevel(max),
+      summary: quakes.length
+        ? `${count} earthquake(s) of M2.5+ within ${QUAKE_RADIUS_KM} km in the past 7 days. Strongest: M${max.toFixed(1)}.`
+        : `No earthquakes of M2.5+ within ${QUAKE_RADIUS_KM} km in the past 7 days.`,
+      items: quakes.slice(0, 3).map((q) => `M${q.mag.toFixed(1)}, ${q.place} (${fmtDateTime(q.time)})`),
+      rule: "Based on the strongest quake. Watch: M4+. Elevated: M5+. High: M6+. Source: USGS."
+    }
+  };
+}
+
+async function getEventIndicator(lat, lon, signal) {
+  const d = EVENT_BOX_DEG;
+  const bbox = [lon - d, lat + d, lon + d, lat - d].map((n) => n.toFixed(3)).join(",");
+  const data = await fetchJSON(`https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=30&bbox=${bbox}`, signal);
+  if (!Array.isArray(data.events)) throw new Error("Unexpected response");
+  const events = [];
+  for (const ev of data.events) {
+    const g = ev.geometry && ev.geometry[ev.geometry.length - 1];
+    if (!g) continue;
+    const c = g.type === "Point" ? g.coordinates : g.coordinates && g.coordinates[0] && g.coordinates[0][0];
+    if (!Array.isArray(c) || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) continue;
+    const cat = (ev.categories && ev.categories[0]) || {};
+    events.push({ lat: c[1], lon: c[0], title: ev.title, catId: cat.id || "", cat: cat.title || "Event" });
+  }
+  const severe = events.some((e) => SEVERE_EVENT_TYPES.includes(e.catId));
+  return {
+    events,
+    indicator: {
+      title: "Nearby natural events", level: events.length ? (severe ? 2 : 1) : 0,
+      summary: events.length
+        ? `${events.length} open event(s) tracked by NASA EONET within about 330 km.`
+        : "No open events tracked by NASA EONET nearby in the past 30 days.",
+      items: events.slice(0, 4).map((e) => `${e.cat}: ${e.title}`),
+      rule: "Watch: any open event. Elevated: storm, volcano, flood or landslide. Source: NASA EONET."
+    }
+  };
+}
+
+function clearHazardLayer() {
+  if (hazardLayer && map) map.removeLayer(hazardLayer);
+  hazardLayer = null;
+}
+
+function textPopup(title, line) {
+  const box = document.createElement("div");
+  const t = document.createElement("div");
+  t.className = "popup-name";
+  t.textContent = title;
+  const l = document.createElement("div");
+  l.className = "popup-line";
+  l.textContent = line;
+  box.append(t, l);
+  return box;
+}
+
+function drawHazards(res) {
+  clearHazardLayer();
+  if (!map || !state.selected) return;
+  const { lat, lon } = state.selected;
+  hazardLayer = L.layerGroup();
+  L.circle([lat, lon], { radius: QUAKE_RADIUS_KM * 1000, color: "#0b1f3a", weight: 1,
+    dashArray: "6 6", fill: false, interactive: false }).addTo(hazardLayer);
+  for (const q of res.quakes) {
+    L.circleMarker([q.lat, q.lon], { radius: 4 + q.mag * 2, color: "#7a0019", weight: 1,
+      fillColor: "#ff4d4d", fillOpacity: 0.6 })
+      .bindPopup(textPopup(`Earthquake M${q.mag.toFixed(1)}`, `${q.place}. ${fmtDateTime(q.time)}`))
+      .addTo(hazardLayer);
+  }
+  for (const e of res.events) {
+    L.circleMarker([e.lat, e.lon], { radius: 8, color: "#8a5a00", weight: 2,
+      fillColor: "#f5b942", fillOpacity: 0.7 })
+      .bindPopup(textPopup(e.title, e.cat))
+      .addTo(hazardLayer);
+  }
+  if ($("showHazards").checked) hazardLayer.addTo(map);
+}
+
+function clearSituationUI() {
+  $("sitBanner").hidden = true;
+  $("sitBadge").hidden = true;
+  $("indicators").replaceChildren();
+}
+
+function renderSituation(res, live) {
+  const known = res.indicators.filter((i) => i.level !== null);
+  const overall = Math.max(0, ...known.map((i) => i.level));
+  const banner = $("sitBanner");
+  banner.hidden = false;
+  banner.className = "sit-banner lvl" + overall;
+  $("sitLevel").textContent = LEVELS[overall];
+  $("sitText").textContent = LEVEL_TEXT[overall] +
+    (known.length < res.indicators.length ? " Some data sources were unavailable." : "");
+
+  const badge = $("sitBadge");
+  badge.hidden = false;
+  badge.className = "badge " + (live ? "live" : "saved");
+  badge.textContent = live
+    ? `Live data, retrieved ${fmtTime(res.savedAt)}`
+    : `Saved data from ${fmtDateTime(res.savedAt)}. Not live and may be out of date.`;
+
+  const ul = $("indicators");
+  ul.replaceChildren();
+  for (const i of res.indicators) {
+    const li = document.createElement("li");
+    li.className = "ind lvl" + (i.level === null ? "x" : i.level);
+    const head = document.createElement("div");
+    head.className = "ind-head";
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = i.level === null ? "No data" : LEVELS[i.level];
+    const title = document.createElement("strong");
+    title.textContent = i.title;
+    head.append(title, chip);
+    const sum = document.createElement("p");
+    sum.textContent = i.summary;
+    li.append(head, sum);
+    if (i.items && i.items.length) {
+      const items = document.createElement("ul");
+      items.className = "ind-items";
+      for (const t of i.items) {
+        const it = document.createElement("li");
+        it.textContent = t;
+        items.append(it);
+      }
+      li.append(items);
+    }
+    if (i.rule) {
+      const rule = document.createElement("small");
+      rule.textContent = i.rule;
+      li.append(rule);
+    }
+    ul.append(li);
+  }
+  drawHazards(res);
+}
+
+function showSavedSituationOrError(reason) {
+  const { lat, lon } = state.selected;
+  const entry = readStore(KEYS.situation, {})[coordKey(lat, lon)];
+  if (entry) {
+    renderSituation(entry, false);
+    setMsg($("sitMsg"), `${reason} Showing the last saved situation check for this area.`, "warn");
+  } else {
+    clearSituationUI();
+    setMsg($("sitMsg"), `${reason} No saved situation check exists for this location yet.`, "error");
+  }
+}
+
+async function loadSituation() {
+  if (!state.selected) return;
+  const { lat, lon } = state.selected;
+  const id = ++state.sitReq;
+  if (state.sitCtrl) state.sitCtrl.abort();
+  state.sitCtrl = new AbortController();
+  clearHazardLayer();
+
+  if (!navigator.onLine) return showSavedSituationOrError("You are offline.");
+  setMsg($("sitMsg"), "Checking forecast, earthquakes and nearby events…", "");
+  const sig = state.sitCtrl.signal;
+  const [f, q, e] = await Promise.allSettled([
+    getForecastIndicators(lat, lon, sig), getQuakeIndicator(lat, lon, sig), getEventIndicator(lat, lon, sig)
+  ]);
+  if (id !== state.sitReq) return; // a newer selection replaced this one
+
+  if (f.status === "rejected" && q.status === "rejected" && e.status === "rejected") {
+    return showSavedSituationOrError("The situation check could not be retrieved.");
+  }
+  const none = (title) => ({ title, level: null, summary: "This source could not be reached." });
+  const res = { indicators: [], quakes: [], events: [], savedAt: Date.now() };
+  if (f.status === "fulfilled") res.indicators.push(...f.value); else res.indicators.push(none("Weather forecast indicators"));
+  if (q.status === "fulfilled") { res.indicators.push(q.value.indicator); res.quakes = q.value.quakes; }
+  else res.indicators.push(none("Earthquakes"));
+  if (e.status === "fulfilled") { res.indicators.push(e.value.indicator); res.events = e.value.events; }
+  else res.indicators.push(none("Nearby natural events"));
+
+  const cache = readStore(KEYS.situation, {});
+  cache[coordKey(lat, lon)] = res;
+  const keep = Object.entries(cache).sort((a, b) => b[1].savedAt - a[1].savedAt).slice(0, 10);
+  writeStore(KEYS.situation, Object.fromEntries(keep));
+
+  renderSituation(res, true);
+  setMsg($("sitMsg"), "", "");
+}
+
 /* ---------- 8. Search (Nominatim) ---------- */
 async function onSearch(e) {
   e.preventDefault();
@@ -397,7 +660,7 @@ function clearSaved() {
   if (!confirm("Delete all saved locations and saved weather from this browser?")) return;
   Object.values(KEYS).forEach((k) => { try { localStorage.removeItem(k); } catch { /* ignore */ } });
   renderSaved();
-  if (state.selected) loadWeather();
+  if (state.selected) { loadWeather(); loadSituation(); }
   else setMsg($("weatherMsg"), "Saved data cleared. Select a location to see its weather.", "");
 }
 
@@ -410,10 +673,15 @@ function init() {
   $("searchForm").addEventListener("submit", onSearch);
   $("locateBtn").addEventListener("click", locateUser);
   $("clearBtn").addEventListener("click", clearSaved);
+  $("sitBtn").addEventListener("click", loadSituation);
+  $("showHazards").addEventListener("change", (e) => {
+    if (!hazardLayer || !map) return;
+    if (e.target.checked) hazardLayer.addTo(map); else map.removeLayer(hazardLayer);
+  });
   window.addEventListener("offline", updateStatus);
   window.addEventListener("online", () => {
     updateStatus();
-    if (state.selected) loadWeather(); // refresh automatically when back online
+    if (state.selected) { loadWeather(); loadSituation(); } // refresh automatically when back online
   });
 
   const last = readStore(KEYS.last, null);
@@ -428,109 +696,3 @@ function init() {
 }
 
 init();
-
-"use strict";
-/*
-  DIEMS service worker.
-  - Caches the app files (the "shell") so the page can open offline.
-  - Caches map tiles you have already viewed.
-  - NEVER caches weather or search API responses, so the app can't show
-    old weather as if it were live. Saved weather lives in LocalStorage and
-    is clearly labelled "Saved data" by script.js.
-*/
-const VERSION = "v1";
-const SHELL_CACHE = `diems-shell-${VERSION}`;
-const TILE_CACHE = `diems-tiles-${VERSION}`;
-const MAX_TILES = 300;
-const LEAFLET = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/";
-const SHELL_FILES = [
-  "./", "index.html", "style.css", "script.js", "manifest.json",
-  LEAFLET + "leaflet.css", LEAFLET + "leaflet.js"
-];
-
-self.addEventListener("install", (event) => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(SHELL_CACHE);
-    // allSettled: one failed file must not break the whole install
-    await Promise.allSettled(SHELL_FILES.map((f) => cache.add(f)));
-    await self.skipWaiting();
-  })());
-});
-
-self.addEventListener("activate", (event) => {
-  event.waitUntil((async () => {
-    const names = await caches.keys();
-    await Promise.all(names
-      .filter((n) => n !== SHELL_CACHE && n !== TILE_CACHE)
-      .map((n) => caches.delete(n)));
-    await self.clients.claim();
-  })());
-});
-
-self.addEventListener("fetch", (event) => {
-  const req = event.request;
-  if (req.method !== "GET") return;
-  const url = new URL(req.url);
-
-  // Live data APIs: always go to the network, never cache.
-  if (url.hostname.endsWith("open-meteo.com") || url.hostname === "nominatim.openstreetmap.org") return;
-
-  if (url.hostname.endsWith("tile.openstreetmap.org")) {
-    event.respondWith(tileHandler(req));
-  } else if (url.origin === self.location.origin) {
-    event.respondWith(networkFirst(req));   // network first so edits show while developing
-  } else if (url.hostname === "cdnjs.cloudflare.com") {
-    event.respondWith(cacheFirst(req));
-  }
-});
-
-async function networkFirst(req) {
-  const cache = await caches.open(SHELL_CACHE);
-  try {
-    const res = await fetch(req);
-    if (res.ok) cache.put(req, res.clone());
-    return res;
-  } catch {
-    const hit = await cache.match(req, { ignoreSearch: true });
-    if (hit) return hit;
-    if (req.mode === "navigate") {
-      const page = await cache.match("index.html");
-      if (page) return page;
-    }
-    return new Response("You are offline and this file was not saved.", { status: 503 });
-  }
-}
-
-async function cacheFirst(req) {
-  const cache = await caches.open(SHELL_CACHE);
-  const hit = await cache.match(req);
-  if (hit) return hit;
-  try {
-    const res = await fetch(req);
-    if (res.ok) cache.put(req, res.clone());
-    return res;
-  } catch {
-    return new Response("", { status: 503 });
-  }
-}
-
-async function tileHandler(req) {
-  const cache = await caches.open(TILE_CACHE);
-  const hit = await cache.match(req);
-  if (hit) return hit;
-  try {
-    const res = await fetch(req);
-    if (res.ok) {
-      await cache.put(req, res.clone());
-      trimCache(cache, MAX_TILES);
-    }
-    return res;
-  } catch {
-    return new Response("", { status: 503 });
-  }
-}
-
-async function trimCache(cache, max) {
-  const keys = await cache.keys();
-  for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i]);
-}

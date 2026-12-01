@@ -87,6 +87,16 @@
       </section>
 
       <section>
+        <h2>Situation check</h2>
+        <p id="sitMsg" class="msg" role="status">Select a location to check its current situation.</p>
+        <div id="sitBanner" class="sit-banner" hidden><strong id="sitLevel"></strong><span id="sitText"></span></div>
+        <p id="sitBadge" class="badge" hidden></p>
+        <ul id="indicators" class="indicators"></ul>
+        <label class="check"><input type="checkbox" id="showHazards" checked> Show earthquakes and events on the map</label>
+        <button id="sitBtn" type="button" class="btn ghost">Check again</button>
+      </section>
+
+      <section>
         <h2>Saved locations</h2>
         <ul id="savedList" class="saved"></ul>
         <button id="clearBtn" type="button" class="btn ghost">
@@ -95,9 +105,10 @@
       </section>
 
       <p class="disclaimer">
-        DIEMS shows general weather information for awareness only. It does not predict disasters,
-        send alerts or contact rescue teams. For official warnings, check your local disaster
-        agency or weather bureau.
+        DIEMS shows public weather, earthquake and event data for awareness only. The levels come
+        from simple rules, not from experts. It does not predict disasters, send alerts or contact
+        rescue teams. For official information, check PAGASA (weather), PHIVOLCS (earthquakes and
+        volcanoes) and your local disaster risk reduction office (NDRRMC / LDRRMO).
       </p>
     </aside>
   </main>
