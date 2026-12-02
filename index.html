@@ -1,119 +1,150 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DIEMS | Disaster Intelligence and Emergency Mapping System</title>
-  <meta name="theme-color" content="#0b1f3a">
-  <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NORMIN DISASTER WATCH</title>
+<meta name="description" content="Northern Mindanao Disaster Mapping and Emergency Information System">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- Inline icon set (no external icon library needed) -->
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <defs>
-      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></symbol>
-      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
-      <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></symbol>
-      <symbol id="i-thermo" viewBox="0 0 24 24"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></symbol>
-      <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 2.7l5.66 5.65a8 8 0 1 1-11.32 0z"/></symbol>
-      <symbol id="i-wind" viewBox="0 0 24 24"><path d="M9.6 4.6A2 2 0 1 1 11 8H2m10.6 11.4A2 2 0 1 0 14 16H2m15.7-8.3A2.5 2.5 0 1 1 19.5 12H2"/></symbol>
-      <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></symbol>
-      <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6m5 0V4h4v2"/></symbol>
-    </defs>
-  </svg>
+<div class="app" id="app">
 
-  <header class="topbar">
+  <!-- SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
     <div class="brand">
-      <svg class="ic ic-lg"><use href="#i-pin"/></svg>
-      <div>
-        <h1>DIEMS</h1>
-        <p>Disaster Intelligence and Emergency Mapping System</p>
-      </div>
+      <svg class="logo" viewBox="0 0 48 48" aria-label="NORMIN DISASTER WATCH logo">
+        <defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e4f9c"/><stop offset="1" stop-color="#0a2347"/></linearGradient></defs>
+        <path d="M24 3 6 9v13c0 11 7.6 19.4 18 23 10.4-3.6 18-12 18-23V9z" fill="url(#lg)" stroke="#22d3ee" stroke-width="1.5"/>
+        <path d="M24 11a8.5 8.5 0 0 0-8.5 8.5C15.5 27 24 37 24 37s8.5-10 8.5-17.5A8.5 8.5 0 0 0 24 11z" fill="#fff"/>
+        <path d="M24 14.8l5 8.9H19z" fill="#e11d48"/>
+        <rect x="23.4" y="17.8" width="1.2" height="3" rx=".5" fill="#fff"/><circle cx="24" cy="22.2" r=".7" fill="#fff"/>
+      </svg>
+      <div class="brand-text"><b>NORMIN</b><span>DISASTER WATCH</span></div>
     </div>
-    <div id="status" class="status online" role="status" aria-live="polite">
-      <span class="dot"></span><span id="statusText">Online</span>
+    <nav class="nav">
+      <button class="nav-item active" data-view="dashboard"><i data-lucide="layout-dashboard"></i><span>Dashboard &amp; Map</span></button>
+      <button class="nav-item" data-view="resources"><i data-lucide="siren"></i><span>Emergency Resources</span></button>
+      <button class="nav-item" data-view="sources"><i data-lucide="database"></i><span>Data Sources</span></button>
+    </nav>
+    <div class="side-foot">
+      <button class="nav-item" id="collapseBtn" title="Collapse sidebar"><i data-lucide="chevrons-left"></i><span>Collapse</span></button>
+      <small>Not an official government service. For emergencies call your local emergency hotline.</small>
     </div>
-  </header>
+  </aside>
 
-  <main class="layout">
-    <section class="map-wrap" aria-label="Map">
-      <div id="map"></div>
-      <p id="mapMessage" class="map-message" hidden></p>
+  <div class="main">
+    <!-- TOP BAR -->
+    <header class="topbar">
+      <button class="icon-btn only-mobile" id="menuBtn" title="Menu"><i data-lucide="menu"></i></button>
+      <div class="titleblock">
+        <h1>NORMIN DISASTER WATCH</h1>
+        <p>Northern Mindanao Disaster Mapping and Emergency Information System</p>
+      </div>
+      <div class="search" id="searchBox">
+        <i data-lucide="search" class="s-ico"></i>
+        <input id="q" type="text" autocomplete="off" placeholder="Search city, municipality, barangay, or location..." aria-label="Search location">
+        <span class="spinner" id="qSpin" hidden></span>
+        <button class="icon-btn sm" id="clearQ" hidden title="Clear search"><i data-lucide="x"></i></button>
+        <ul class="sugg" id="sugg" hidden></ul>
+      </div>
+      <div class="top-actions">
+        <div class="status connecting" id="status" title=""><span class="dot"></span><span id="statusTxt">CONNECTING</span></div>
+        <div class="upd">Last update<br><b id="lastUpdate">—</b></div>
+        <button class="icon-btn" id="themeBtn" title="Toggle dark / light mode"><i data-lucide="moon"></i></button>
+      </div>
+    </header>
+
+    <!-- DASHBOARD -->
+    <section class="view active" id="view-dashboard">
+      <div class="kpis">
+        <div class="kpi"><i data-lucide="map-pinned"></i><div><span>Monitored locations</span><b id="kLoc">0</b><small>5 provinces</small></div></div>
+        <div class="kpi"><i data-lucide="cloud-alert"></i><div><span>Heavy rainfall (estimate)</span><b id="kWarn">…</b><small>places at moderate+ · forecast-based</small></div></div>
+        <div class="kpi"><i data-lucide="waves"></i><div><span>Flood watch (estimate)</span><b id="kFlood">…</b><small>places at moderate+ · rainfall-based</small></div></div>
+        <div class="kpi"><i data-lucide="activity"></i><div><span>Earthquakes (7 d, M2.5+)</span><b id="kQuake">—</b><small id="kQuakeS">USGS feed</small></div></div>
+        <div class="kpi"><i data-lucide="cloud-lightning"></i><div><span>Thunderstorm monitoring</span><b id="kThunder">—</b><small id="kThunderS">Forecast-model based</small></div></div>
+        <div class="kpi"><i data-lucide="tent"></i><div><span>Evacuation centers</span><b id="kEvac">—</b><small id="kEvacS">OSM-tagged · unofficial</small></div></div>
+      </div>
+
+      <div class="stage" id="stage">
+        <div class="mapwrap">
+          <div id="map" aria-label="Interactive disaster map"></div>
+
+          <div class="map-tools">
+            <button class="tool" id="btnLayers" title="Layers"><i data-lucide="layers"></i></button>
+            <button class="tool" id="btnRefresh" title="Refresh weather &amp; data"><i data-lucide="refresh-cw"></i></button>
+            <button class="tool" id="btnLocate" title="Use my current location"><i data-lucide="locate-fixed"></i></button>
+            <button class="tool" id="btnReset" title="Reset map"><i data-lucide="rotate-ccw"></i></button>
+            <button class="tool" id="btnClear" title="Clear marker"><i data-lucide="map-pin-off"></i></button>
+            <button class="tool" id="btnFull" title="Full-screen map"><i data-lucide="maximize"></i></button>
+            <button class="tool" id="btnPanel" title="Toggle information panel"><i data-lucide="panel-right"></i></button>
+          </div>
+
+          <div class="layers-card" id="layersCard">
+            <div class="lc-head"><b>Map layers</b><button class="icon-btn sm" id="lcClose"><i data-lucide="x"></i></button></div>
+            <div id="layerList"></div>
+          </div>
+          <div class="notices" id="notices"></div>
+        </div>
+
+        <aside class="panel" id="panel">
+          <div class="panel-head">
+            <b>Location information</b>
+            <div>
+              <button class="icon-btn sm" id="panelRefresh" title="Refresh weather"><i data-lucide="refresh-cw"></i></button>
+              <button class="icon-btn sm" id="panelClose" title="Close panel"><i data-lucide="x"></i></button>
+            </div>
+          </div>
+          <div class="panel-body" id="panelBody"></div>
+        </aside>
+      </div>
+
+      <div class="card" id="updatesCard">
+        <h3><i data-lucide="newspaper"></i> Latest disaster-related updates</h3>
+        <div id="updates"></div>
+      </div>
     </section>
 
-    <aside class="panel">
-      <form id="searchForm" novalidate>
-        <label for="searchInput">Search a place</label>
-        <div class="row">
-          <input id="searchInput" type="search" maxlength="100" autocomplete="off"
-                 placeholder="City, municipality or barangay">
-          <button id="searchBtn" type="submit" class="btn primary">
-            <svg class="ic"><use href="#i-search"/></svg>Search
-          </button>
+    <!-- RESOURCES -->
+    <section class="view" id="view-resources">
+      <div class="card">
+        <h3><i data-lucide="siren"></i> Emergency resources near a point</h3>
+        <p class="muted">Facilities come from OpenStreetMap volunteers and are <b>not</b> verified by any agency. Phone numbers are shown only if tagged in OSM and must be confirmed with the facility or LGU.</p>
+        <div class="res-controls">
+          <label>Around
+            <select id="resRef"><option value="sel">selected location</option><option value="center">map center</option></select>
+          </label>
+          <label>Radius
+            <select id="resRad"><option value="5">5 km</option><option value="10" selected>10 km</option><option value="25">25 km</option><option value="50">50 km</option></select>
+          </label>
+          <button class="btn" id="resGo"><i data-lucide="search"></i> Search nearby</button>
         </div>
-        <label class="check"><input type="checkbox" id="phOnly" checked> Philippines only</label>
-        <p id="searchMsg" class="msg" role="status" hidden></p>
-        <ul id="results" class="results"></ul>
-      </form>
-
-      <div>
-        <button id="locateBtn" type="button" class="btn block">
-          <svg class="ic"><use href="#i-locate"/></svg>Use my current location
-        </button>
-        <p id="locMsg" class="msg" role="status" hidden></p>
+        <div class="chips" id="resChips"></div>
+        <div id="resList"></div>
       </div>
+    </section>
 
-      <section>
-        <h2>Selected location</h2>
-        <p id="locName" class="loc-name"></p>
-        <dl class="coords">
-          <div><dt>Latitude</dt><dd id="lat">–</dd></div>
-          <div><dt>Longitude</dt><dd id="lon">–</dd></div>
-        </dl>
-      </section>
+    <!-- SOURCES -->
+    <section class="view" id="view-sources">
+      <div class="card">
+        <h3><i data-lucide="database"></i> Data sources &amp; integration status</h3>
+        <p class="muted">Hazard levels are estimates derived from forecast data (OpenWeather when a key is set). They are not official warnings. Coverage is limited to Northern Mindanao, Philippines.</p>
+        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Provider</th><th>Used for</th><th>Status</th><th>Type</th></tr></thead><tbody id="srcBody"></tbody></table></div>
+      </div>
+    </section>
 
-      <section>
-        <h2>Weather</h2>
-        <p id="weatherMsg" class="msg" role="status">Select a location to see its weather.</p>
-        <p id="weatherBadge" class="badge" hidden></p>
-        <div class="cards">
-          <div class="card"><svg class="ic"><use href="#i-thermo"/></svg><span class="lbl">Temperature</span><span class="val" id="tempVal">–</span></div>
-          <div class="card"><svg class="ic"><use href="#i-drop"/></svg><span class="lbl">Rainfall (past hour)</span><span class="val" id="rainVal">–</span></div>
-          <div class="card"><svg class="ic"><use href="#i-wind"/></svg><span class="lbl">Wind speed</span><span class="val" id="windVal">–</span></div>
-          <div class="card"><svg class="ic"><use href="#i-cloud"/></svg><span class="lbl">Conditions</span><span class="val" id="condVal">–</span></div>
-        </div>
-      </section>
+    <footer class="foot">© OpenStreetMap contributors · Weather: Open-Meteo / OpenWeather · Earthquakes: USGS · Radar: RainViewer · Academic project — not an official warning system.</footer>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
 
-      <section>
-        <h2>Situation check</h2>
-        <p id="sitMsg" class="msg" role="status">Select a location to check its current situation.</p>
-        <div id="sitBanner" class="sit-banner" hidden><strong id="sitLevel"></strong><span id="sitText"></span></div>
-        <p id="sitBadge" class="badge" hidden></p>
-        <ul id="indicators" class="indicators"></ul>
-        <label class="check"><input type="checkbox" id="showHazards" checked> Show earthquakes and events on the map</label>
-        <button id="sitBtn" type="button" class="btn ghost">Check again</button>
-      </section>
-
-      <section>
-        <h2>Saved locations</h2>
-        <ul id="savedList" class="saved"></ul>
-        <button id="clearBtn" type="button" class="btn ghost">
-          <svg class="ic"><use href="#i-trash"/></svg>Clear saved data
-        </button>
-      </section>
-
-      <p class="disclaimer">
-        DIEMS shows public weather, earthquake and event data for awareness only. The levels come
-        from simple rules, not from experts. It does not predict disasters, send alerts or contact
-        rescue teams. For official information, check PAGASA (weather), PHIVOLCS (earthquakes and
-        volcanoes) and your local disaster risk reduction office (NDRRMC / LDRRMO).
-      </p>
-    </aside>
-  </main>
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
-  <script src="script.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="config.js" onerror="window.NDW_CONFIG={}"></script>
+<script src="app.js"></script>
 </body>
 </html>
