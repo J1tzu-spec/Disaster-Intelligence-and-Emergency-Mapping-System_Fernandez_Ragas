@@ -6,8 +6,6 @@
 <title>NORMIN DISASTER WATCH</title>
 <meta name="description" content="Northern Mindanao Disaster Mapping and Emergency Information System">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -27,7 +25,6 @@
     </div>
     <nav class="nav">
       <button class="nav-item active" data-view="dashboard"><i data-lucide="layout-dashboard"></i><span>Dashboard &amp; Map</span></button>
-      <button class="nav-item" data-view="resources"><i data-lucide="siren"></i><span>Emergency Resources</span></button>
       <button class="nav-item" data-view="sources"><i data-lucide="database"></i><span>Data Sources</span></button>
     </nav>
     <div class="side-foot">
@@ -66,7 +63,6 @@
         <div class="kpi"><i data-lucide="waves"></i><div><span>Flood watch (estimate)</span><b id="kFlood">…</b><small>places at moderate+ · rainfall-based</small></div></div>
         <div class="kpi"><i data-lucide="activity"></i><div><span>Earthquakes (7 d, M2.5+)</span><b id="kQuake">—</b><small id="kQuakeS">USGS feed</small></div></div>
         <div class="kpi"><i data-lucide="cloud-lightning"></i><div><span>Thunderstorm monitoring</span><b id="kThunder">—</b><small id="kThunderS">Forecast-model based</small></div></div>
-        <div class="kpi"><i data-lucide="tent"></i><div><span>Evacuation centers</span><b id="kEvac">—</b><small id="kEvacS">OSM-tagged · unofficial</small></div></div>
       </div>
 
       <div class="stage" id="stage">
@@ -108,25 +104,6 @@
       </div>
     </section>
 
-    <!-- RESOURCES -->
-    <section class="view" id="view-resources">
-      <div class="card">
-        <h3><i data-lucide="siren"></i> Emergency resources near a point</h3>
-        <p class="muted">Facilities come from OpenStreetMap volunteers and are <b>not</b> verified by any agency. Phone numbers are shown only if tagged in OSM and must be confirmed with the facility or LGU.</p>
-        <div class="res-controls">
-          <label>Around
-            <select id="resRef"><option value="sel">selected location</option><option value="center">map center</option></select>
-          </label>
-          <label>Radius
-            <select id="resRad"><option value="5">5 km</option><option value="10" selected>10 km</option><option value="25">25 km</option><option value="50">50 km</option></select>
-          </label>
-          <button class="btn" id="resGo"><i data-lucide="search"></i> Search nearby</button>
-        </div>
-        <div class="chips" id="resChips"></div>
-        <div id="resList"></div>
-      </div>
-    </section>
-
     <!-- SOURCES -->
     <section class="view" id="view-sources">
       <div class="card">
@@ -142,7 +119,6 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
 <script src="config.js" onerror="window.NDW_CONFIG={}"></script>
 <script src="app.js"></script>
