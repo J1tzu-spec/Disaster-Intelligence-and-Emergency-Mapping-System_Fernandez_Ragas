@@ -7,6 +7,8 @@
 <meta name="description" content="Northern Mindanao Disaster Mapping and Emergency Information System">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="styles.css">
+<!-- NEW: styles for the weather API key button + dialog -->
+<link rel="stylesheet" href="api-key.css">
 </head>
 <body>
 <div class="app" id="app">
@@ -51,6 +53,8 @@
       <div class="top-actions">
         <div class="status connecting" id="status" title=""><span class="dot"></span><span id="statusTxt">CONNECTING</span></div>
         <div class="upd">Last update<br><b id="lastUpdate">—</b></div>
+        <!-- NEW: opens the "Weather API key" dialog (orange dot = no key yet, green = saved) -->
+        <button class="icon-btn" id="keyBtn" type="button" title="Weather API key"><i data-lucide="key-round">🔑</i><span class="key-dot" id="keyDot" data-state="unset"></span></button>
         <button class="icon-btn" id="themeBtn" title="Toggle dark / light mode"><i data-lucide="moon"></i></button>
       </div>
     </header>
@@ -108,7 +112,7 @@
     <section class="view" id="view-sources">
       <div class="card">
         <h3><i data-lucide="database"></i> Data sources &amp; integration status</h3>
-        <p class="muted">Hazard levels are estimates derived from forecast data (OpenWeather when a key is set). They are not official warnings. Coverage is limited to Northern Mindanao, Philippines.</p>
+        <p class="muted">Hazard levels are estimates derived from forecast data (OpenWeather when a key is set). They are not official warnings. Coverage is limited to Northern Mindanao, Philippines. To use OpenWeather, add your own key with the key button in the top bar.</p>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Provider</th><th>Used for</th><th>Status</th><th>Type</th></tr></thead><tbody id="srcBody"></tbody></table></div>
       </div>
     </section>
@@ -116,11 +120,36 @@
     <footer class="foot">© OpenStreetMap contributors · Weather: Open-Meteo / OpenWeather · Earthquakes: USGS · Radar: RainViewer · Academic project — not an official warning system.</footer>
   </div>
 </div>
+
+<!-- NEW: Weather API key dialog. The key is typed here and saved in the browser (localStorage), never in the code. -->
+<dialog id="keyDialog" class="key-dialog" aria-labelledby="keyTitle">
+  <form id="keyForm" class="kd-card" novalidate>
+    <div class="kd-head">
+      <h2 id="keyTitle"><i data-lucide="key-round"></i> Weather API key</h2>
+      <button type="button" class="icon-btn sm" id="kdClose" aria-label="Close"><i data-lucide="x">✕</i></button>
+    </div>
+    <p>Enter your free <a href="https://home.openweathermap.org/api_keys" target="_blank" rel="noopener noreferrer">OpenWeather API key</a> to turn on OpenWeather data. Without a key, the app keeps using free Open-Meteo data.</p>
+    <label for="kdInput">OpenWeather API key</label>
+    <div class="kd-row">
+      <input id="kdInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your OpenWeather API key">
+      <button type="button" class="kd-btn" id="kdShow" aria-pressed="false">Show</button>
+    </div>
+    <p class="kd-msg" id="kdMsg" role="status" aria-live="polite"></p>
+    <div class="kd-actions">
+      <button type="button" class="kd-btn" id="kdTest">Test key</button>
+      <button type="submit" class="kd-btn primary" id="kdSave">Save</button>
+      <button type="button" class="kd-btn danger" id="kdRemove">Remove</button>
+    </div>
+    <small class="kd-note">🔒 Your key is stored only in this browser. It is not written into the website’s code and is only sent to OpenWeather.</small>
+  </form>
+</dialog>
+
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
-<script src="config.js" onerror="window.NDW_CONFIG={}"></script>
+<!-- CHANGED: key-manager.js replaces config.js. It must load BEFORE app.js. -->
+<script src="manager.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

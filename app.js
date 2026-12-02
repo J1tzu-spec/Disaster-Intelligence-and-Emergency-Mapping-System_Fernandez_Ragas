@@ -4,7 +4,7 @@
 
 /* ---------- config & constants ---------- */
 const CFG = window.NDW_CONFIG || {};
-const OW_KEY = CFG.OPENWEATHER_API_KEY && CFG.OPENWEATHER_API_KEY !== 'fba30f4db8d368dc1ad238a79e823007' ? CFG.OPENWEATHER_API_KEY : null;
+ const OW_KEY = (CFG.OPENWEATHER_API_KEY || '').trim() || null;
 const REGION = { center: [8.45, 124.7], zoom: 9, bounds: [[7.2, 123.2], [9.5, 125.9]], limit: [[7.1, 123.1], [9.6, 126.0]] };
 const LINKS = {
   pagasa: 'https://www.pagasa.dost.gov.ph/', phivolcs: 'https://www.phivolcs.dost.gov.ph/', mgb: 'https://mgb.gov.ph/',

@@ -159,3 +159,95 @@ select{background:var(--card);color:var(--text);border:1px solid var(--bd);borde
   .only-mobile{display:grid}.titleblock p{display:none}.upd{display:none}
   .main{padding:0 10px 14px}.layers-card{width:240px}.kpi b{font-size:19px}
 }
+/* ==========================================================================
+   PROJECT NORMIN — api-key.css
+   Styles for the "Weather API key" button and dialog. Self-contained: it does
+   not rely on any variable from styles.css, and follows the page's
+   data-theme="light" / "dark" switch.
+   ========================================================================== */
+
+/* ----- Top-bar button + status dot ----- */
+#keyBtn { position: relative; }
+.key-dot {
+  position: absolute; top: 4px; right: 4px;
+  width: 10px; height: 10px; border-radius: 50%;
+  border: 2px solid #fff;
+  background: #94a3b8;
+}
+.key-dot[data-state="set"]   { background: #16a34a; }
+.key-dot[data-state="unset"] { background: #f59e0b; }
+html[data-theme="dark"] .key-dot { border-color: #0f172a; }
+
+/* Gentle nudge until a key is saved (the dot is orange, and the button pulses) */
+#keyBtn.needs-key { animation: kd-pulse 2.4s ease-in-out infinite; }
+@keyframes kd-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, .5); }
+  50%      { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0); }
+}
+
+/* ----- Dialog ----- */
+.key-dialog {
+  --kd-bg: #ffffff; --kd-ink: #0f172a; --kd-soft: #475569; --kd-line: #cbd5e1;
+  --kd-field: #f8fafc; --kd-accent: #1e4f9c; --kd-accent-ink: #ffffff;
+  --kd-ok: #15803d; --kd-warn: #b45309; --kd-err: #b91c1c;
+
+  width: min(480px, 94vw);
+  padding: 0; border: 0; background: transparent; color: var(--kd-ink);
+  overflow: visible;
+}
+html[data-theme="dark"] .key-dialog {
+  --kd-bg: #111c33; --kd-ink: #e2e8f0; --kd-soft: #94a3b8; --kd-line: #2b3a5c;
+  --kd-field: #0b1427; --kd-accent: #22d3ee; --kd-accent-ink: #06202a;
+  --kd-ok: #4ade80; --kd-warn: #fbbf24; --kd-err: #f87171;
+}
+.key-dialog::backdrop { background: rgba(2, 6, 23, .65); backdrop-filter: blur(2px); }
+.key-dialog[open] { animation: kd-in .25s ease; }
+@keyframes kd-in { from { opacity: 0; transform: translateY(12px) scale(.97); } }
+
+.kd-card {
+  display: grid; gap: .7rem;
+  padding: 1.2rem 1.3rem 1.1rem;
+  background: var(--kd-bg); color: var(--kd-ink);
+  border: 1px solid var(--kd-line); border-radius: 14px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, .35);
+  font: inherit;
+}
+.kd-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.kd-head h2 { margin: 0; font-size: 1.1rem; display: flex; align-items: center; gap: .45rem; }
+.kd-card p { margin: 0; font-size: .92rem; color: var(--kd-soft); line-height: 1.45; }
+.kd-card a { color: var(--kd-accent); font-weight: 600; }
+.kd-card label { font-weight: 700; font-size: .9rem; }
+
+.kd-row { display: flex; gap: .5rem; }
+.kd-row input {
+  flex: 1; min-width: 0;
+  font: inherit; padding: .6rem .75rem;
+  color: var(--kd-ink); background: var(--kd-field);
+  border: 1px solid var(--kd-line); border-radius: 10px;
+}
+.kd-row input::placeholder { color: var(--kd-soft); }
+
+.kd-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.kd-btn {
+  font: inherit; font-weight: 700; font-size: .9rem;
+  padding: .55rem 1rem; cursor: pointer;
+  color: var(--kd-ink); background: var(--kd-field);
+  border: 1px solid var(--kd-line); border-radius: 10px;
+  transition: transform .12s, filter .12s;
+}
+.kd-btn:not(:disabled):hover { transform: translateY(-1px); filter: brightness(1.06); }
+.kd-btn:disabled { opacity: .5; cursor: not-allowed; }
+.kd-btn.primary { color: var(--kd-accent-ink); background: var(--kd-accent); border-color: var(--kd-accent); }
+.kd-btn.danger { color: var(--kd-err); margin-left: auto; }
+
+.kd-msg { min-height: 1.4em; font-weight: 600; }
+.kd-msg.is-ok    { color: var(--kd-ok) !important; }
+.kd-msg.is-warn  { color: var(--kd-warn) !important; }
+.kd-msg.is-error { color: var(--kd-err) !important; }
+.kd-note { color: var(--kd-soft); font-size: .8rem; line-height: 1.4; }
+
+.key-dialog :focus-visible { outline: 3px solid var(--kd-accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  #keyBtn.needs-key, .key-dialog[open] { animation: none; }
+}
