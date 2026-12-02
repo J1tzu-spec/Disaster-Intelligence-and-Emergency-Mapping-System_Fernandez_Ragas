@@ -3,14 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DIEMS | Disaster Intelligence and Emergency Mapping System</title>
+  <title>DIEMS Mindanao | Emergency Mapping System</title>
   <meta name="theme-color" content="#0b1f3a">
-  <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- Inline icon set (no external icon library needed) -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
       <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></symbol>
@@ -20,6 +18,7 @@
       <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 2.7l5.66 5.65a8 8 0 1 1-11.32 0z"/></symbol>
       <symbol id="i-wind" viewBox="0 0 24 24"><path d="M9.6 4.6A2 2 0 1 1 11 8H2m10.6 11.4A2 2 0 1 0 14 16H2m15.7-8.3A2.5 2.5 0 1 1 19.5 12H2"/></symbol>
       <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6m5 0V4h4v2"/></symbol>
     </defs>
   </svg>
@@ -27,13 +26,13 @@
   <header class="topbar">
     <div class="brand">
       <svg class="ic ic-lg"><use href="#i-pin"/></svg>
-      <div>
-        <h1>DIEMS</h1>
-        <p>Disaster Intelligence and Emergency Mapping System</p>
-      </div>
+      <div><h1>DIEMS Mindanao</h1><p>Emergency Mapping System for Mindanao</p></div>
     </div>
-    <div id="status" class="status online" role="status" aria-live="polite">
-      <span class="dot"></span><span id="statusText">Online</span>
+    <div class="top-actions">
+      <button id="settingsBtn" class="btn sm" type="button"><svg class="ic"><use href="#i-key"/></svg>Settings</button>
+      <div id="status" class="status online" role="status" aria-live="polite">
+        <span class="dot"></span><span id="statusText">Online</span>
+      </div>
     </div>
   </header>
 
@@ -44,24 +43,28 @@
     </section>
 
     <aside class="panel">
+      <p id="keyWarning" class="warnbox" hidden>
+        OpenWeatherMap API key not set. <button type="button" id="keyWarnBtn" class="linkbtn">Open Settings</button> and paste your key.
+        Maps, earthquakes and facilities still work without it.
+      </p>
+
       <form id="searchForm" novalidate>
-        <label for="searchInput">Search a place</label>
+        <label for="searchInput">Search in Mindanao</label>
         <div class="row">
-          <input id="searchInput" type="search" maxlength="100" autocomplete="off"
-                 placeholder="City, municipality or barangay">
-          <button id="searchBtn" type="submit" class="btn primary">
-            <svg class="ic"><use href="#i-search"/></svg>Search
-          </button>
+          <input id="searchInput" type="search" maxlength="100" autocomplete="off" placeholder="City, municipality or barangay">
+          <button id="searchBtn" type="submit" class="btn primary"><svg class="ic"><use href="#i-search"/></svg>Search</button>
         </div>
-        <label class="check"><input type="checkbox" id="phOnly" checked> Philippines only</label>
         <p id="searchMsg" class="msg" role="status" hidden></p>
         <ul id="results" class="results"></ul>
       </form>
 
       <div>
-        <button id="locateBtn" type="button" class="btn block">
-          <svg class="ic"><use href="#i-locate"/></svg>Use my current location
-        </button>
+        <label for="citySelect">Jump to a Mindanao city</label>
+        <select id="citySelect"><option value="">Choose a city…</option></select>
+      </div>
+
+      <div>
+        <button id="locateBtn" type="button" class="btn block"><svg class="ic"><use href="#i-locate"/></svg>Use my current location</button>
         <p id="locMsg" class="msg" role="status" hidden></p>
       </div>
 
@@ -72,10 +75,11 @@
           <div><dt>Latitude</dt><dd id="lat">–</dd></div>
           <div><dt>Longitude</dt><dd id="lon">–</dd></div>
         </dl>
+        <p id="selMsg" class="msg" role="status" hidden></p>
       </section>
 
       <section>
-        <h2>Weather</h2>
+        <h2>Weather (OpenWeatherMap)</h2>
         <p id="weatherMsg" class="msg" role="status">Select a location to see its weather.</p>
         <p id="weatherBadge" class="badge" hidden></p>
         <div class="cards">
@@ -92,26 +96,99 @@
         <div id="sitBanner" class="sit-banner" hidden><strong id="sitLevel"></strong><span id="sitText"></span></div>
         <p id="sitBadge" class="badge" hidden></p>
         <ul id="indicators" class="indicators"></ul>
-        <label class="check"><input type="checkbox" id="showHazards" checked> Show earthquakes and events on the map</label>
-        <button id="sitBtn" type="button" class="btn ghost">Check again</button>
+        <label class="check"><input type="checkbox" id="showQuakes" checked> Show earthquakes on the map</label>
+      </section>
+
+      <section>
+        <h2>Emergency facilities nearby</h2>
+        <label for="radiusSel">Search radius</label>
+        <select id="radiusSel">
+          <option value="3000">3 km</option><option value="5000" selected>5 km</option><option value="10000">10 km</option>
+        </select>
+        <div class="filters">
+          <label class="check"><input type="checkbox" data-type="hospital" checked> Hospitals</label>
+          <label class="check"><input type="checkbox" data-type="fire" checked> Fire stations</label>
+          <label class="check"><input type="checkbox" data-type="police" checked> Police</label>
+          <label class="check"><input type="checkbox" data-type="shelter" checked> Shelters / assembly</label>
+        </div>
+        <p id="facMsg" class="msg" role="status">Select a location to find nearby facilities.</p>
+        <ul id="facList" class="saved"></ul>
+        <p class="small">Data from OpenStreetMap contributors. Coverage varies, and evacuation centers are often not mapped. Confirm with your local government.</p>
+        <button id="refreshBtn" type="button" class="btn ghost">Refresh all data</button>
+      </section>
+
+      <section>
+        <h2>Safe route planner</h2>
+        <div class="route-pts">
+          <div><span class="lbl">Start (A)</span><span id="routeStart">Not set</span></div>
+          <div><span class="lbl">Destination (B)</span><span id="routeEnd">Not set</span></div>
+        </div>
+        <div class="btn-row">
+          <button id="setStartBtn" type="button" class="btn">Selected → start</button>
+          <button id="setEndBtn" type="button" class="btn">Selected → destination</button>
+        </div>
+        <button id="hospRouteBtn" type="button" class="btn block">Route to nearest hospital</button>
+        <button id="planBtn" type="button" class="btn primary block" style="margin-top:8px">Find safe route</button>
+        <button id="clearRouteBtn" type="button" class="btn ghost">Clear route</button>
+        <p id="routeMsg" class="msg" role="status" hidden></p>
+        <p id="routeBadge" class="badge" hidden></p>
+        <ul id="routeList" class="routes"></ul>
+        <p id="routeNotes" class="small"></p>
+        <p class="small">Driving routes come from the public OSRM server and OpenStreetMap. Suggested routes are based on public data and your hazard reports, not verified road conditions. Follow official advisories and local authorities.</p>
+      </section>
+
+      <section>
+        <h2>Report a road hazard</h2>
+        <div class="btn-row">
+          <select id="hzType" aria-label="Hazard type">
+            <option>Flood</option><option>Landslide</option><option>Road blocked</option>
+            <option>Fire</option><option>Fallen trees / debris</option><option>Other</option>
+          </select>
+          <select id="hzRadius" aria-label="Hazard radius">
+            <option value="0.5">0.5 km radius</option><option value="1" selected>1 km radius</option>
+            <option value="2">2 km radius</option><option value="5">5 km radius</option>
+          </select>
+        </div>
+        <button id="markBtn" type="button" class="btn block">Mark hazard on map</button>
+        <p id="hzMsg" class="msg" role="status" hidden></p>
+        <ul id="hzList" class="saved"></ul>
+        <p class="small">Reports are saved only in this browser and are not official. The route planner avoids them when it can.</p>
+      </section>
+
+      <section>
+        <h2>Emergency contacts</h2>
+        <ul id="contacts" class="saved"></ul>
       </section>
 
       <section>
         <h2>Saved locations</h2>
         <ul id="savedList" class="saved"></ul>
-        <button id="clearBtn" type="button" class="btn ghost">
-          <svg class="ic"><use href="#i-trash"/></svg>Clear saved data
-        </button>
+        <button id="clearBtn" type="button" class="btn ghost"><svg class="ic"><use href="#i-trash"/></svg>Clear saved data</button>
       </section>
 
       <p class="disclaimer">
-        DIEMS shows public weather, earthquake and event data for awareness only. The levels come
-        from simple rules, not from experts. It does not predict disasters, send alerts or contact
-        rescue teams. For official information, check PAGASA (weather), PHIVOLCS (earthquakes and
-        volcanoes) and your local disaster risk reduction office (NDRRMC / LDRRMO).
+        DIEMS Mindanao shows public weather, earthquake and map data for awareness only. The levels come from
+        simple rules, not experts. It does not predict disasters, send alerts or contact rescue teams.
+        For official information, check PAGASA, PHIVOLCS and your local disaster risk reduction office.
       </p>
     </aside>
   </main>
+
+  <dialog id="settingsDialog" aria-labelledby="settingsTitle">
+    <h2 id="settingsTitle">Settings: OpenWeatherMap API key</h2>
+    <p class="small" style="margin:0 0 10px">Get a free key at openweathermap.org (account, then API keys). New keys can take a few hours to activate.
+      The key is stored only in this browser (LocalStorage), unencrypted. Do not save it on a shared computer.</p>
+    <label for="keyInput">API key</label>
+    <input id="keyInput" type="password" autocomplete="off" spellcheck="false" maxlength="64">
+    <label class="check"><input type="checkbox" id="showKey"> Show key</label>
+    <p id="keyMsg" class="msg" role="status" hidden></p>
+    <div class="dlg-actions">
+      <button id="testKeyBtn" type="button" class="btn">Test key</button>
+      <button id="saveKeyBtn" type="button" class="btn primary">Save key</button>
+      <button id="removeKeyBtn" type="button" class="btn ghost" style="margin:0">Remove key</button>
+      <button id="closeSettingsBtn" type="button" class="btn ghost" style="margin:0">Close</button>
+    </div>
+  </dialog>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
   <script src="script.js"></script>
