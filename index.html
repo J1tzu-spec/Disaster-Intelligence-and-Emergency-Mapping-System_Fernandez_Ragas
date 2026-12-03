@@ -7,13 +7,13 @@
 <meta name="description" content="Northern Mindanao Disaster Mapping and Emergency Information System">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="styles.css">
-<!-- NEW: styles for the weather API key button + dialog -->
+
 <link rel="stylesheet" href="api-key.css">
 </head>
 <body>
 <div class="app" id="app">
 
-  <!-- SIDEBAR -->
+
   <aside class="sidebar" id="sidebar">
     <div class="brand">
       <svg class="logo" viewBox="0 0 48 48" aria-label="NORMIN DISASTER WATCH logo">
@@ -36,7 +36,7 @@
   </aside>
 
   <div class="main">
-    <!-- TOP BAR -->
+ 
     <header class="topbar">
       <button class="icon-btn only-mobile" id="menuBtn" title="Menu"><i data-lucide="menu"></i></button>
       <div class="titleblock">
@@ -53,13 +53,13 @@
       <div class="top-actions">
         <div class="status connecting" id="status" title=""><span class="dot"></span><span id="statusTxt">CONNECTING</span></div>
         <div class="upd">Last update<br><b id="lastUpdate">—</b></div>
-        <!-- NEW: opens the "Weather API key" dialog (orange dot = no key yet, green = saved) -->
+       
         <button class="icon-btn" id="keyBtn" type="button" title="Weather API key"><i data-lucide="key-round">🔑</i><span class="key-dot" id="keyDot" data-state="unset"></span></button>
         <button class="icon-btn" id="themeBtn" title="Toggle dark / light mode"><i data-lucide="moon"></i></button>
       </div>
     </header>
 
-    <!-- DASHBOARD -->
+  
     <section class="view active" id="view-dashboard">
       <div class="kpis">
         <div class="kpi"><i data-lucide="map-pinned"></i><div><span>Monitored locations</span><b id="kLoc">0</b><small>5 provinces</small></div></div>
@@ -108,7 +108,6 @@
       </div>
     </section>
 
-    <!-- SOURCES -->
     <section class="view" id="view-sources">
       <div class="card">
         <h3><i data-lucide="database"></i> Data sources &amp; integration status</h3>
@@ -121,7 +120,7 @@
   </div>
 </div>
 
-<!-- NEW: Weather API key dialog. The key is typed here and saved in the browser (localStorage), never in the code. -->
+
 <dialog id="keyDialog" class="key-dialog" aria-labelledby="keyTitle">
   <form id="keyForm" class="kd-card" novalidate>
     <div class="kd-head">
@@ -147,8 +146,7 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/lucide@latest"></script>
-<!-- CHANGED: key-manager.js replaces config.js. It must load BEFORE app.js. -->
+
 <script src="manager.js"></script>
 <script src="app.js"></script>
 </body>
