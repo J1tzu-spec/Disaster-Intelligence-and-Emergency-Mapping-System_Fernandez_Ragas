@@ -1,34 +1,19 @@
-/* ==========================================================================
-   PROJECT NORMIN — key-manager.js
-   --------------------------------------------------------------------------
-   Lets each user enter their OWN OpenWeather API key in the browser, so no key
-   has to be written into app.js or config.js.
 
-   How it works
-     1. The key is saved in this browser's localStorage (never in the code).
-     2. On every page load this file runs BEFORE app.js and fills
-        window.NDW_CONFIG with the saved key, so app.js can read it exactly
-        like it read your old config.js.
-     3. window.NDW_KEYS.get() is also available if app.js prefers a function.
-
-   NOTE: CONFIG_FIELD below matches what app.js reads (CFG.OPENWEATHER_API_KEY).
-   ========================================================================== */
 
 (function () {
   'use strict';
 
   var STORAGE_KEY = 'ndw.openweather.key';
 
-  // The exact name app.js reads:  const CFG = window.NDW_CONFIG;  CFG.OPENWEATHER_API_KEY
   var CONFIG_FIELD = 'OPENWEATHER_API_KEY';
   var CONFIG_ALIASES = [];
 
   var TEST_URL = 'https://api.openweathermap.org/data/2.5/weather?lat=8.4542&lon=124.6319&units=metric&appid=';
   var TEST_TIMEOUT_MS = 10000;
 
-  /* ---------------------------- Storage ---------------------------------- */
 
-  var memoryKey = '';   // fallback when localStorage is blocked (private mode, etc.)
+
+  var memoryKey = '';   
 
   function readKey() {
     try { return (window.localStorage.getItem(STORAGE_KEY) || '').trim(); }
@@ -41,14 +26,14 @@
       else window.localStorage.removeItem(STORAGE_KEY);
       return true;
     } catch (err) {
-      memoryKey = value;      // works until the tab is closed
+      memoryKey = value;     
       return false;
     }
   }
 
-  /* ------------------- Fill window.NDW_CONFIG for app.js ----------------- */
 
-  var cfg = (window.NDW_CONFIG = window.NDW_CONFIG || {});   // keep anything set earlier
+
+  var cfg = (window.NDW_CONFIG = window.NDW_CONFIG || {});   
 
   function applyToConfig(key) {
     [CONFIG_FIELD].concat(CONFIG_ALIASES).forEach(function (field) {
@@ -62,12 +47,12 @@
     has: function () { return readKey() !== ''; },
   };
 
-  /* ------------------------------ UI ------------------------------------- */
+
 
   function init() {
     var $ = function (id) { return document.getElementById(id); };
     var dialog = $('keyDialog');
-    if (!dialog) return;                       // markup missing: nothing to wire
+    if (!dialog) return;                    
 
     var form = $('keyForm');
     var input = $('kdInput');
@@ -85,7 +70,7 @@
       msg.className = 'kd-msg' + (kind ? ' is-' + kind : '');
     }
 
-    /** Refresh every piece of UI that depends on whether a key is saved. */
+  
     function syncState() {
       var key = readKey();
       var saved = key !== '';
@@ -119,7 +104,7 @@
       else dialog.removeAttribute('open');
     }
 
-    /** Apply the change: tell any listeners, then reload so app.js starts fresh. */
+   
     function applyAndReload(text) {
       setMessage(text, 'ok');
       document.dispatchEvent(new CustomEvent('ndw:keychange', { detail: { hasKey: readKey() !== '' } }));
@@ -128,7 +113,7 @@
 
     function cleanKey() { return input.value.trim(); }
 
-    /* ---- Save ---- */
+ 
     form.addEventListener('submit', function (event) {
       event.preventDefault();
       var key = cleanKey();
@@ -148,7 +133,7 @@
         : 'Saved! Reloading to apply your key…');
     });
 
-    /* ---- Remove ---- */
+  
     btnRemove.addEventListener('click', function () {
       writeKey('');
       applyToConfig('');
@@ -156,10 +141,10 @@
       applyAndReload('Key removed. Reloading…');
     });
 
-    /* ---- Test (does not save) ---- */
+
     var testing = false;
     btnTest.addEventListener('click', function () {
-      if (testing) return;                                   // no overlapping tests
+      if (testing) return;                                
       var key = cleanKey() || readKey();
       if (!key) { setMessage('Paste a key above, then press Test key.', 'error'); input.focus(); return; }
 
@@ -187,7 +172,7 @@
         });
     });
 
-    /* ---- Show / hide ---- */
+   
     btnShow.addEventListener('click', function () {
       var hidden = input.type === 'password';
       input.type = hidden ? 'text' : 'password';
@@ -195,10 +180,9 @@
       btnShow.setAttribute('aria-pressed', String(hidden));
     });
 
-    /* ---- Open / close ---- */
     btnOpen.addEventListener('click', openDialog);
     btnClose.addEventListener('click', closeDialog);
-    dialog.addEventListener('click', function (event) { if (event.target === dialog) closeDialog(); });   // backdrop click
+    dialog.addEventListener('click', function (event) { if (event.target === dialog) closeDialog(); });   
 
     syncState();
   }
