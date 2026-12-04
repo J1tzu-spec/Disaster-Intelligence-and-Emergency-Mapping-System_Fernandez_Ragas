@@ -65,7 +65,7 @@ svg.lucide{width:18px;height:18px;stroke-width:2}
 .kpi b{font-size:22px;line-height:1.2;display:block}.kpi small{color:var(--mut);font-size:11px}
 .kpi b.txt{font-size:15px}
 
-/
+
 .stage{display:grid;grid-template-columns:1fr 400px;gap:14px;margin-top:14px;height:calc(100vh - 200px);min-height:560px;position:relative}
 .stage.panel-closed{grid-template-columns:1fr}.stage.panel-closed .panel{display:none}
 .stage:fullscreen{height:100vh;padding:10px;background:var(--bg)}
