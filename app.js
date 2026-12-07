@@ -1,485 +1,349 @@
-/* NORMIN DISASTER WATCH — static front-end, no backend. */
-(() => {
 'use strict';
-
-/* ---------- config & constants ---------- */
-const CFG = window.NDW_CONFIG || {};
- const OW_KEY = (CFG.OPENWEATHER_API_KEY || '').trim() || null;
-const REGION = { center: [8.45, 124.7], zoom: 9, bounds: [[7.2, 123.2], [9.5, 125.9]], limit: [[7.1, 123.1], [9.6, 126.0]] };
-const LINKS = {
-  pagasa: 'https://www.pagasa.dost.gov.ph/', phivolcs: 'https://www.phivolcs.dost.gov.ph/', mgb: 'https://mgb.gov.ph/',
-  ndrrmc: 'https://ndrrmc.gov.ph/', ocd: 'https://ocd.gov.ph/', usgs: 'https://earthquake.usgs.gov/earthquakes/map/'
+/* NMDIEMS – Northern Mindanao (Region X) only. No mock data: every value comes from a live/official source. */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const PROVS = ['Bukidnon', 'Camiguin', 'Lanao del Norte', 'Misamis Occidental', 'Misamis Oriental'];
+const MGB = { // DENR-MGB public services hosted by GeoRiskPH (ULAP)
+  ls: 'https://ulap-hazards.georisk.gov.ph/arcgis/rest/services/MGBPublic/RainInducedLandslide/MapServer',
+  fl: 'https://ulap-hazards.georisk.gov.ph/arcgis/rest/services/MGBPublic/Flood/MapServer'
 };
-const PLACES = [
-  { n: 'Cagayan de Oro City', p: 'Misamis Oriental', lat: 8.4542, lon: 124.6319 },
-  { n: 'Iligan City', p: 'Lanao del Norte', lat: 8.2280, lon: 124.2452 },
-  { n: 'Malaybalay City', p: 'Bukidnon', lat: 8.1575, lon: 125.1278 },
-  { n: 'Valencia City', p: 'Bukidnon', lat: 7.9064, lon: 125.0940 },
-  { n: 'Gingoog City', p: 'Misamis Oriental', lat: 8.8261, lon: 125.1011 },
-  { n: 'El Salvador City', p: 'Misamis Oriental', lat: 8.5603, lon: 124.5167 },
-  { n: 'Ozamiz City', p: 'Misamis Occidental', lat: 8.1481, lon: 123.8444 },
-  { n: 'Oroquieta City', p: 'Misamis Occidental', lat: 8.4858, lon: 123.8044 },
-  { n: 'Tangub City', p: 'Misamis Occidental', lat: 8.0678, lon: 123.7500 },
-  { n: 'Manolo Fortich', p: 'Bukidnon', lat: 8.3697, lon: 124.8636 },
-  { n: 'Maramag', p: 'Bukidnon', lat: 7.7617, lon: 125.0050 },
-  { n: 'Don Carlos', p: 'Bukidnon', lat: 7.6733, lon: 124.9983 },
-  { n: 'Mambajao', p: 'Camiguin', lat: 9.2500, lon: 124.7167 },
-  { n: 'Tubod', p: 'Lanao del Norte', lat: 8.0500, lon: 123.9833 }
-];
-const LAYERS = [
-  { id: 'weather', name: 'Weather', ico: '🌡️', tag: 'Derived', cls: 'derived', on: true, d: 'Current conditions at monitored places' },
-  { id: 'rain', name: 'Rainfall (radar)', ico: '🌧️', tag: 'Live', cls: 'live', d: 'RainViewer radar, latest frame' },
-  { id: 'flood', name: 'Flood Hazard', ico: '🌊', tag: 'Estimate', cls: 'derived', d: 'Rainfall-based estimate at monitored places' },
-  { id: 'thunder', name: 'Thunderstorm', ico: '⛈️', tag: 'Derived', cls: 'derived', d: 'Forecast-model indication, not an advisory' },
-  { id: 'cyclone', name: 'Tropical Cyclone', ico: '🌀', tag: 'Estimate', cls: 'derived', d: 'Strong-wind indicator, not a cyclone track' },
-  { id: 'quake', name: 'Earthquake', ico: '📳', tag: 'Live · USGS', cls: 'live', on: true, d: 'M2.5+, last 30 days · USGS' },
-  { id: 'landslide', name: 'Landslide', ico: '⛰️', tag: 'Estimate', cls: 'derived', d: 'Rain-triggered potential; terrain not considered' },
-];
-const WMO = { 0: ['Clear sky', '☀️'], 1: ['Mainly clear', '🌤️'], 2: ['Partly cloudy', '⛅'], 3: ['Overcast', '☁️'], 45: ['Fog', '🌫️'], 48: ['Rime fog', '🌫️'],
-  51: ['Light drizzle', '🌦️'], 53: ['Drizzle', '🌦️'], 55: ['Dense drizzle', '🌧️'], 56: ['Freezing drizzle', '🌧️'], 57: ['Freezing drizzle', '🌧️'],
-  61: ['Light rain', '🌧️'], 63: ['Rain', '🌧️'], 65: ['Heavy rain', '🌧️'], 66: ['Freezing rain', '🌧️'], 67: ['Freezing rain', '🌧️'],
-  80: ['Light showers', '🌦️'], 81: ['Showers', '🌧️'], 82: ['Violent showers', '⛈️'], 95: ['Thunderstorm', '⛈️'], 96: ['Thunderstorm, slight hail', '⛈️'], 99: ['Thunderstorm, heavy hail', '⛈️'] };
-const wmo = c => WMO[c] || ['Unknown', '🌡️'];
-const inRegion = (lat, lon) => lat >= REGION.limit[0][0] && lat <= REGION.limit[1][0] && lon >= REGION.limit[0][1] && lon <= REGION.limit[1][1];
-const OM_PARAMS = 'current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m' +
-  '&hourly=temperature_2m,precipitation,precipitation_probability,weather_code,visibility,wind_speed_10m' +
-  '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max&forecast_days=5&timezone=Asia%2FManila';
+const NOHAZ = 'No hazard data for this location.';
+const COL = { 'very high': '#7f1d1d', high: '#EF4444', moderate: '#FACC15', low: '#4ADE80' };
+const S = { loc: null, regions: [], bounds: null, src: {}, ac: null };
+let map, marker, QL, FAC, FL, LS, outline, LC, LG;
+const FW = { low: 'Low – water under 0.5 m (below the knee)', moderate: 'Moderate – 0.5 to 1 m (up to the waist)', high: 'High – 1 to 2 m (up to the head)', 'very high': 'Very high – over 2 m (above the head)' };
+const LW = { low: 'Low – soil unlikely to slip', moderate: 'Moderate – may slip in heavy rain', high: 'High – likely to slip in heavy rain', 'very high': 'Very high – very likely to slip in heavy rain' };
+const NL = ['very high', 'high', 'moderate', 'low'];
+const LGD = {};
+function svcLegend(svc) {
+  if (!(svc in LGD)) { LGD[svc] = null; getJSON(svc + '/legend?f=json').then(d => { LGD[svc] = (d.layers || []).flatMap(l => l.legend || []).map(x => ({ label: x.label, img: `data:${x.contentType};base64,${x.imageData}` })); }).catch(() => { LGD[svc] = []; }).finally(() => LG && LG.update()); }
+  return LGD[svc];
+}
+function hzRows(svc, words) {
+  const L = svcLegend(svc), key = t => NL.find(k => new RegExp(k, 'i').test(t));
+  if (L && L.length) return [...L].sort((a, b) => NL.indexOf(key(b.label) || 'low') - NL.indexOf(key(a.label) || 'low')).map(x => `<div><img alt="" src="${x.img}">${esc(words[key(x.label)] || x.label)}</div>`).join('');
+  return ['low', 'moderate', 'high', 'very high'].map(k => `<div><span class="dot" style="background:${COL[k]}"></span>${words[k]}</div>`).join('');
+}
+
 
 /* ---------- helpers ---------- */
-const $ = (s, r = document) => r.querySelector(s);
-const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmtTime = d => new Date(d).toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Manila' });
-const fmtDT = d => new Date(d).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' });
-const DIRS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
-const compass = d => d == null ? '—' : `${DIRS[Math.round(d / 22.5) % 16]} (${Math.round(d)}°)`;
-const num = (v, d = 0, u = '') => v == null || isNaN(v) ? '—' : `${(+v).toFixed(d)}${u}`;
-const km = (a, b, c, d) => { const R = 6371, r = x => x * Math.PI / 180, dl = r(c - a), dn = r(d - b);
-  const h = Math.sin(dl / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
-async function fetchJSON(url, opts = {}, ms = 15000) {
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
-  try {
-    const r = await fetch(url, { ...opts, signal: opts.signal || ctl.signal });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return await r.json();
-  } catch (e) { throw new Error(e.name === 'AbortError' ? 'Request timed out' : e.message); }
-  finally { clearTimeout(t); }
+const kv = p => '<dl>' + p.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('') + '</dl>';
+const card = (id, h) => { $('#' + id + ' .b').innerHTML = h; };
+const loading = id => card(id, '<p class="mut">Loading…</p>');
+const fail = (id) => card(id, '<p class="mut">No data available.</p>');
+const ph = d => new Date(d).toLocaleString('en-PH', { timeZone: 'Asia/Manila' });
+const toast = m => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 5000); };
+const km = (a, b, c, d) => { const r = x => x * Math.PI / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+const lvl = p => { for (const v of Object.values(p || {})) { const m = /^\s*(very high|high|moderate|low)\b/i.exec(String(v)); if (m) return m[1].toLowerCase(); } return null; };
+const src = (n, ok) => { if (ok) S.src[n] = { t: new Date() }; else delete S.src[n]; srcCard(); };
+async function getJSON(u, sig, opt) {
+  const r = await fetch(u, { signal: sig, ...opt });
+  if (!r.ok) throw new Error('HTTP ' + r.status + (r.status === 429 ? ' (rate limited)' : ''));
+  try { return await r.json(); } catch { throw new Error('Invalid JSON response'); }
 }
-let toastT;
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3800); }
-const icons = () => window.lucide && window.lucide.createIcons();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/* ---------- state ---------- */
-const state = { map: null, pin: null, sel: null, token: 0, mon: [], quakes: [], monOK: null, quakeOK: null, facOK: null, rainOK: null,
-  fac: new Map(), lastOK: null, active: new Set(LAYERS.filter(l => l.on).map(l => l.id)), hzFilter: null, rainLayer: null };
-function markOK() { state.lastOK = Date.now(); $('#lastUpdate').textContent = fmtTime(state.lastOK); }
-
-/* ---------- weather ---------- */
-const isTh = c => c >= 95;
-function normOM(j) {
-  const c = j.current, h = j.hourly, d = j.daily, cur = c.time.slice(0, 13);
-  let i = h.time.findIndex(t => t.slice(0, 13) >= cur); if (i < 0) i = 0;
-  const hourly = h.time.slice(i, i + 24).map((t, k) => ({ label: t.slice(11, 16), temp: h.temperature_2m[i + k], pop: h.precipitation_probability[i + k],
-    rain: h.precipitation[i + k] || 0, wind: h.wind_speed_10m ? h.wind_speed_10m[i + k] : null, thunder: isTh(h.weather_code[i + k]), icon: wmo(h.weather_code[i + k])[1] }));
-  const [desc, icon] = wmo(c.weather_code);
-  return { source: 'Open-Meteo', fetched: Date.now(), stepH: 1, temp: c.temperature_2m, feels: c.apparent_temperature, desc, icon, humidity: c.relative_humidity_2m,
-    wind: c.wind_speed_10m, windDir: c.wind_direction_10m, pressure: c.pressure_msl, cloud: c.cloud_cover, rain: c.precipitation,
-    vis: h.visibility && h.visibility[i] != null ? h.visibility[i] / 1000 : null, thunderNow: isTh(c.weather_code), hourly,
-    daily: d.time.map((t, k) => ({ date: t, max: d.temperature_2m_max[k], min: d.temperature_2m_min[k], rain: d.precipitation_sum[k], pop: d.precipitation_probability_max[k],
-      icon: wmo(d.weather_code[k])[1], thunder: isTh(d.weather_code[k]) })) };
-}
-async function fetchOW(lat, lon) {
-  const b = 'https://api.openweathermap.org/data/2.5/', q = `lat=${lat}&lon=${lon}&units=metric&appid=${OW_KEY}`;
-  const [c, f] = await Promise.all([fetchJSON(b + 'weather?' + q), fetchJSON(b + 'forecast?' + q)]);
-  if (!c || !c.main || !c.weather || !f || !Array.isArray(f.list)) throw new Error('Unexpected OpenWeather response');
-  const th = id => id >= 200 && id < 300;
-  const ico = id => id < 300 ? '⛈️' : id < 400 ? '🌦️' : id < 600 ? '🌧️' : id < 700 ? '❄️' : id < 800 ? '🌫️' : id === 800 ? '☀️' : id === 801 ? '🌤️' : id === 802 ? '⛅' : '☁️';
-  const w = c.weather[0], tz = 8 * 3600000;
-  const hourly = f.list.slice(0, 8).map(x => ({ label: new Date(x.dt * 1000).toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Manila' }),
-    temp: x.main.temp, pop: Math.round((x.pop || 0) * 100), rain: ((x.rain && x.rain['3h']) || 0) / 3, wind: (x.wind && x.wind.speed != null ? x.wind.speed * 3.6 : null), thunder: th(x.weather[0].id), icon: ico(x.weather[0].id) }));
-  const days = {};
-  f.list.forEach(x => { const k = new Date(x.dt * 1000 + tz).toISOString().slice(0, 10);
-    const o = days[k] || (days[k] = { date: k, max: -99, min: 99, rain: 0, pop: 0, thunder: false, icon: ico(x.weather[0].id) });
-    o.max = Math.max(o.max, x.main.temp_max); o.min = Math.min(o.min, x.main.temp_min); o.rain += (x.rain && x.rain['3h']) || 0;
-    o.pop = Math.max(o.pop, Math.round((x.pop || 0) * 100)); o.thunder = o.thunder || th(x.weather[0].id); });
-  return { source: 'OpenWeather', fetched: Date.now(), stepH: 3, temp: c.main.temp, feels: c.main.feels_like, desc: w.description, icon: ico(w.id), humidity: c.main.humidity,
-    wind: (c.wind && c.wind.speed != null ? c.wind.speed * 3.6 : null), windDir: c.wind && c.wind.deg, pressure: c.main.pressure, cloud: c.clouds && c.clouds.all,
-    rain: (c.rain && (c.rain['1h'] || c.rain['3h'])) || 0, vis: c.visibility != null ? c.visibility / 1000 : null, thunderNow: th(w.id), hourly, daily: Object.values(days) };
-}
-async function getWeather(lat, lon) {
-  if (OW_KEY) {
-    try { return await fetchOW(lat, lon); }
-    catch (e) { console.warn('OpenWeather failed, falling back to Open-Meteo:', e.message); toast('OpenWeather unavailable — using Open-Meteo fallback'); }
+/* ---------- Region X boundary (Nominatim/OSM province polygons) + point-in-polygon ---------- */
+const inRing = (x, y, r) => { let o = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [a, b] = r[i], [c, d] = r[j]; if ((b > y) !== (d > y) && x < (c - a) * (y - b) / (d - b) + a) o = !o; } return o; };
+const inPoly = (x, y, p) => inRing(x, y, p[0]) && !p.slice(1).some(h => inRing(x, y, h));
+const prov = (lat, lon) => { for (const r of S.regions) if (r.polys.some(p => inPoly(lon, lat, p))) return r.name; return null; };
+async function loadRegion() {
+  let c = null;
+  try { c = JSON.parse(localStorage.nmdiems_region); } catch { }
+  if (!c || c.length !== 5) {
+    c = [];
+    for (const p of PROVS) {
+      $('#status').textContent = `Loading Region X boundary… ${c.length}/5 (${p})`;
+      for (const q of [p + ' province', p]) {
+        try {
+          const r = await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&polygon_geojson=1&polygon_threshold=0.01&countrycodes=ph&limit=8&q=${encodeURIComponent(q)}`, AbortSignal.timeout(30000));
+          const g = r.find(x => /Polygon/.test(x.geojson?.type) && x.display_name.includes(p));
+          if (g) { c.push({ name: p, geo: g.geojson }); await sleep(1100); break; }
+          S.regionErr = p + ': no polygon returned';
+        } catch (e) { S.regionErr = p + ': ' + (e.name === 'TimeoutError' ? 'timed out' : e.message); }
+        await sleep(1100); // Nominatim usage policy: max 1 req/sec
+      }
+    }
+    if (c.length === 5) try { localStorage.nmdiems_region = JSON.stringify(c); } catch { }
   }
-  const j = await fetchJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&${OM_PARAMS}`);
-  if (!j || !j.current || !j.hourly || !j.daily) throw new Error('Unexpected weather response');
-  return normOM(j);
-}
-
-/* ---------- data loaders ---------- */
-async function loadMonitored() {
-  let arr = null, src = 'Open-Meteo';
-  try {
-    if (OW_KEY) {
-      const res = await Promise.allSettled(PLACES.map(p => fetchOW(p.lat, p.lon)));
-      if (res.every(r => r.status === 'fulfilled')) { arr = res.map(r => r.value); src = 'OpenWeather'; }
-      else console.warn('OpenWeather batch incomplete, falling back to Open-Meteo');
-    }
-    if (!arr) {
-      const j = await fetchJSON(`https://api.open-meteo.com/v1/forecast?latitude=${PLACES.map(p => p.lat).join(',')}&longitude=${PLACES.map(p => p.lon).join(',')}&${OM_PARAMS}`, {}, 25000);
-      const a = Array.isArray(j) ? j : [j];
-      if (a.length !== PLACES.length || !a[0].current) throw new Error('Unexpected response');
-      arr = a.map(normOM);
-    }
-    state.mon = arr; state.monSrc = src; state.monOK = true; markOK();
-  } catch (e) { console.warn(e); state.mon = []; state.monOK = false; }
-  renderWeatherLayer(); renderHazardLayers(); renderKPIs(); renderUpdates(); updateStatus(); renderSources(); renderNotices();
-}
-async function loadQuakes() {
-  try {
-    const s = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
-    const j = await fetchJSON(`https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minmagnitude=2.5&minlatitude=7.1&maxlatitude=9.6&minlongitude=123.1&maxlongitude=126.0&starttime=${s}&orderby=time&limit=500`, {}, 25000);
-    if (!j || !Array.isArray(j.features)) throw new Error('Unexpected response');
-    state.quakes = j.features.filter(f => f.geometry && f.properties && f.properties.mag != null).map(f => ({ lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], depth: f.geometry.coordinates[2],
-      mag: f.properties.mag, place: f.properties.place || 'Unnamed location', time: f.properties.time, url: f.properties.url }));
-    state.quakeOK = true; markOK();
-  } catch (e) { console.warn(e); state.quakes = []; state.quakeOK = false; }
-  renderQuakeLayer(); renderKPIs(); renderUpdates(); updateStatus(); renderSources(); renderNotices(); if (state.sel) renderPanel();
-}
-async function loadRain() {
-  try {
-    const j = await fetchJSON('https://api.rainviewer.com/public/weather-maps.json');
-    const fr = j.radar && j.radar.past; if (!fr || !fr.length) throw new Error('No radar frames');
-    const last = fr[fr.length - 1];
-    if (state.rainLayer) state.map.removeLayer(state.rainLayer);
-    state.rainLayer = L.tileLayer(`${j.host}${last.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: .65, maxNativeZoom: 7, maxZoom: 18, attribution: 'Radar © RainViewer' });
-    state.rainOK = true; markOK();
-    if (state.active.has('rain')) state.rainLayer.addTo(state.map);
-  } catch (e) { console.warn(e); state.rainOK = false; }
-  renderSources(); renderNotices();
-}
-/* ---------- status / KPIs ---------- */
-function updateStatus() {
-  const el = $('#status'), tx = $('#statusTxt'), ok = state.monOK || state.quakeOK, pending = state.monOK === null || state.quakeOK === null;
-  el.classList.remove('live', 'connecting', 'down');
-  if (ok) { el.classList.add('live'); tx.textContent = 'LIVE'; } else if (pending) { el.classList.add('connecting'); tx.textContent = 'CONNECTING'; } else { el.classList.add('down'); tx.textContent = 'DATA UNAVAILABLE'; }
-  const s = v => v === null ? 'connecting' : v ? 'ok' : 'unavailable';
-  el.title = `Weather: ${s(state.monOK)} · Earthquakes: ${s(state.quakeOK)} · Radar: ${s(state.rainOK)}`;
-}
-function renderKPIs() {
-  $('#kLoc').textContent = PLACES.length;
-  const wk = Date.now() - 7 * 864e5;
-  $('#kQuake').textContent = state.quakeOK ? state.quakes.filter(q => q.time >= wk).length : state.quakeOK === false ? 'N/A' : '…';
-  $('#kQuakeS').textContent = state.quakeOK === false ? 'USGS feed unreachable' : 'USGS · Northern Mindanao';
-  if (state.monOK) { const n = state.mon.filter(w => w.thunderNow || w.hourly.some(h => h.thunder)).length; $('#kThunder').textContent = `${n} / ${PLACES.length}`; $('#kThunderS').textContent = 'places with thunder in next 24 h (model)'; }
-  else { $('#kThunder').textContent = state.monOK === false ? 'N/A' : '…'; $('#kThunderS').textContent = 'Forecast-model based'; }
-  if (state.monOK) { const c = k => state.mon.filter(w => LV_RANK[estimate(w)[k]] >= 1).length; $('#kWarn').textContent = `${c('rain')} / ${PLACES.length}`; $('#kFlood').textContent = `${c('flood')} / ${PLACES.length}`; }
-  else { const v = state.monOK === false ? 'N/A' : '…'; $('#kWarn').textContent = v; $('#kFlood').textContent = v; }
+  S.regions = c.map(r => ({ name: r.name, geo: r.geo, polys: r.geo.type === 'Polygon' ? [r.geo.coordinates] : r.geo.coordinates }));
+  if (S.regions.length !== 5) throw new Error('Region X boundary could not be loaded (' + S.regions.length + '/5 provinces). Last error: ' + (S.regionErr || 'unknown') + '. Run it from http://localhost (Live Server), not file://');
+  let b = L.latLngBounds([]);
+  S.regions.forEach(r => r.polys.forEach(p => p[0].forEach(([x, y]) => b.extend([y, x]))));
+  S.bounds = b;
 }
 
 /* ---------- map ---------- */
-const gl = {};
+const ExportLayer = L.TileLayer.extend({
+  getTileUrl(c) { const R = 20037508.34, n = 2 ** this._getZoomForUrl(), w = 2 * R / n, x0 = -R + c.x * w, y1 = R - c.y * w;
+    return `${this.options.svc}/export?bbox=${x0},${y1 - w},${x0 + w},${y1}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&f=image`; }
+});
 function initMap() {
-  state.map = L.map('map', { zoomControl: false, minZoom: 8, maxBounds: REGION.limit, maxBoundsViscosity: 1 }).setView(REGION.center, REGION.zoom);
-  L.control.zoom({ position: 'bottomright' }).addTo(state.map);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(state.map);
-  gl.weather = L.layerGroup(); gl.thunder = L.layerGroup(); gl.quake = L.layerGroup(); gl.flood = L.layerGroup(); gl.landslide = L.layerGroup(); gl.cyclone = L.layerGroup();
-    state.active.forEach(id => gl[id] && gl[id].addTo(state.map));
-  renderWeatherLayer();
-  state.map.on('click', e => selectLocation({ lat: e.latlng.lat, lon: e.latlng.lng }, { reverse: true }));
-}
-function renderWeatherLayer() {
-  gl.weather.clearLayers();
-  PLACES.forEach((p, i) => {
-    const w = state.mon[i], html = w ? `${w.icon} ${Math.round(w.temp)}°` : '📍';
-    const m = L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="pm">${html}</div>`, iconSize: null, iconAnchor: [22, 14] }), title: p.n });
-    m.bindPopup(`<div class="pop"><b>${esc(p.n)}</b><div class="r">${esc(p.p)}</div>${w ? `<div class="r">${w.icon} ${esc(w.desc)}, ${num(w.temp, 1, '°C')}</div>` : '<div class="r">Weather not loaded</div>'}</div>`);
-    m.on('click', () => selectLocation(p, { zoom: null }));
-    gl.weather.addLayer(m);
-  });
-}
-const LV_COL = { LOW: '#16a34a', MODERATE: '#ca8a04', HIGH: '#ea580c', CRITICAL: '#dc2626' };
-const LV_RANK = { LOW: 0, MODERATE: 1, HIGH: 2, CRITICAL: 3 };
-const HZ_META = { thunder: ['⛈️', 'Thunderstorm'], flood: ['🌊', 'Flood'], landslide: ['⛰️', 'Landslide'], cyclone: ['🌀', 'Strong wind / cyclone indicator'] };
-function renderHazardLayers() {
-  Object.keys(HZ_META).forEach(k => gl[k].clearLayers());
-  state.mon.forEach((w, i) => {
-    const p = PLACES[i], e = estimate(w);
-    Object.entries(HZ_META).forEach(([k, [ico, label]], n) => {
-      const lvl = e[k]; if (LV_RANK[lvl] < 1) return;
-      const m = L.marker([p.lat + .07, p.lon + (n - 1.5) * .1], { icon: L.divIcon({ className: '', html: `<div class="pm" style="background:${LV_COL[lvl]};border-color:#fff;color:#fff">${ico} ${lvl}</div>`, iconSize: null, iconAnchor: [34, 12] }), title: `${label}: ${lvl}` });
-      m.bindPopup(`<div class="pop"><b>${esc(p.n)}</b><div class="r">${ico} ${label}: <b>${lvl}</b><br>Estimated from ${esc(w.source)} forecast data — not an official warning.</div></div>`);
-      m.on('click', () => selectLocation(p, { zoom: null }));
-      gl[k].addLayer(m);
-    });
-  });
-}
-function renderQuakeLayer() {
-  gl.quake.clearLayers();
-  state.quakes.forEach(q => {
-    const col = q.mag >= 5 ? '#dc2626' : q.mag >= 4 ? '#ea580c' : q.mag >= 3 ? '#eab308' : '#22d3ee';
-    L.circleMarker([q.lat, q.lon], { radius: 3 + q.mag * 2.2, color: '#0a2347', weight: 1, fillColor: col, fillOpacity: .75 })
-      .bindPopup(`<div class="pop"><b>M${q.mag.toFixed(1)} earthquake</b><div class="r">${esc(q.place)}<br>Depth: ${num(q.depth, 0, ' km')}<br>${fmtDT(q.time)}<br>Source: USGS · <a href="${esc(q.url)}" target="_blank" rel="noopener">event page</a></div></div>`)
-      .addTo(gl.quake);
-  });
-}
-function setPin(lat, lon, name) {
-  if (state.pin) state.map.removeLayer(state.pin);
-  state.pin = L.marker([lat, lon], { icon: L.divIcon({ className: '', html: '<div class="pin">📍</div>', iconSize: [30, 30], iconAnchor: [15, 30] }), zIndexOffset: 1000 }).addTo(state.map);
-  state.pin.bindPopup(`<div class="pop"><b>${esc(name || 'Selected point')}</b><div class="r">${lat.toFixed(5)}, ${lon.toFixed(5)}</div></div>`);
-}
-function toggleLayer(id, on) {
-  on ? state.active.add(id) : state.active.delete(id);
-  if (id === 'rain') { if (on && state.rainLayer) state.rainLayer.addTo(state.map); else if (state.rainLayer) state.map.removeLayer(state.rainLayer); if (on && state.rainOK === false) loadRain(); }
-  else if (gl[id]) on ? gl[id].addTo(state.map) : state.map.removeLayer(gl[id]);
-  renderNotices();
-}
-function renderLayerList() {
-  $('#layerList').innerHTML = LAYERS.map(l => `<label class="lrow"><input type="checkbox" data-layer="${l.id}" ${state.active.has(l.id) ? 'checked' : ''}>
-    <span>${l.ico}</span><span class="nm">${l.name}<small>${esc(l.un ? 'No accessible live dataset — see official source' : l.d)}</small></span><span class="tag ${l.cls}">${l.tag}</span></label>`).join('');
-  $$('#layerList input').forEach(i => i.addEventListener('change', () => toggleLayer(i.dataset.layer, i.checked)));
-}
-function renderNotices() {
-  const out = [], A = state.active;
-  LAYERS.forEach(l => { if (!A.has(l.id)) return;
-    if (HZ_META[l.id]) {
-      if (state.monOK === false) out.push(['err', `<b>${l.name} layer:</b> forecast data unavailable.`]);
-      else if (state.monOK === null) out.push(['warn', `<b>${l.name} layer:</b> loading forecast data…`]);
-      else if (!gl[l.id].getLayers().length) out.push(['', `<b>${l.name} layer:</b> no elevated estimate for monitored places in the current forecast (estimate only, not a safety guarantee).`]);
-    }
-    if (l.id === 'quake' && state.quakeOK === false) out.push(['err', '<b>Earthquake layer:</b> USGS feed unavailable.']);
-    if (l.id === 'quake' && state.quakeOK && !state.quakes.length) out.push(['', '<b>Earthquake layer:</b> no M2.5+ events in Northern Mindanao in the last 30 days (USGS).']);
-    if (l.id === 'rain' && state.rainOK === false) out.push(['err', '<b>Rainfall layer:</b> radar data unavailable right now.']);
-  });
-  $('#notices').innerHTML = out.map(([c, h]) => `<div class="notice ${c}">${h}</div>`).join('');
-}
-
-/* ---------- selection & panel ---------- */
-async function reverseGeocode(lat, lon) {
-  const j = await fetchJSON(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&addressdetails=1&lat=${lat}&lon=${lon}`);
-  const a = j.address || {};
-  return { name: a.village || a.suburb || a.city_district || a.town || a.city || a.municipality || a.county || (j.display_name || '').split(',')[0] || null, province: provinceOf(a), ok: inNM(a) };
-}
-const NM_RE = /Bukidnon|Misamis Oriental|Misamis Occidental|Lanao del Norte|Camiguin|Northern Mindanao/i;
-const inNM = (a = {}) => NM_RE.test([a.province, a.county, a.state_district, a.state, a.region].filter(Boolean).join(' | '));
-function rejectOutside() { toast('Outside Northern Mindanao — this system only covers Bukidnon, Misamis Oriental, Misamis Occidental, Lanao del Norte and Camiguin.'); if (state.pin) state.map.removeLayer(state.pin); state.pin = null; state.sel = null; renderPanel(); }
-const provinceOf = (a = {}) => a.province || a.county || a.state_district || a.state || '—';
-async function selectLocation(loc, { zoom = 13, reverse = false } = {}) {
-  if (!inRegion(loc.lat, loc.lon)) { toast('This system covers Northern Mindanao only.'); return; }
-  const tok = ++state.token;
-  const p = loc.p || loc.province;
-  state.sel = { lat: loc.lat, lon: loc.lon, name: loc.n || loc.name || (reverse ? 'Locating…' : 'Selected point'), province: p || '—', status: 'loading', w: null };
-  showView('dashboard'); setPin(loc.lat, loc.lon, state.sel.name);
-  if (zoom) state.map.flyTo([loc.lat, loc.lon], zoom, { duration: .9 }); else state.map.panTo([loc.lat, loc.lon]);
-  openPanel(); renderPanel();
-  if (reverse) {
-    try { const r = await reverseGeocode(loc.lat, loc.lon); if (tok !== state.token) return; if (!r.ok) { rejectOutside(); return; } state.sel.name = r.name || 'Selected point'; state.sel.province = r.province; setPin(loc.lat, loc.lon, state.sel.name); renderPanel(); }
-    catch (e) { if (tok !== state.token) return; state.sel.name = 'Selected point'; }
-  }
-  await loadSelWeather(tok);
-}
-async function loadSelWeather(tok = state.token) {
-  const s = state.sel; if (!s) return; s.status = 'loading'; renderPanel();
-  try { const w = await getWeather(s.lat, s.lon); if (tok !== state.token) return; s.w = w; s.status = 'ok'; markOK(); }
-  catch (e) { if (tok !== state.token) return; s.status = 'error'; s.err = e.message; }
-  renderPanel(); updateStatus();
-}
-const lvlCls = l => ({ LOW: 'low', MODERATE: 'mod', HIGH: 'high', CRITICAL: 'crit' }[l] || 'na');
-function estimate(w) {
-  const mx = Math.max(0, ...w.hourly.map(h => h.rain));
-  const tot = w.hourly.reduce((a, h) => a + h.rain * w.stepH, 0);
-  const dmax = Math.max(0, ...w.daily.map(d => d.rain || 0));
-  const s3 = w.daily.slice(0, 3).reduce((a, d) => a + (d.rain || 0), 0);
-  const wind = Math.max(w.wind || 0, ...w.hourly.map(h => h.wind || 0));
-  const acc = Math.max(tot, dmax);
-  const band = (v, a, b, c) => v >= c ? 'CRITICAL' : v >= b ? 'HIGH' : v >= a ? 'MODERATE' : 'LOW';
-  const idx = w.hourly.findIndex(h => h.thunder), near = w.thunderNow || (idx >= 0 && idx * w.stepH <= 3);
-  return { mx, tot, dmax, s3, wind, idx,
-    rain: mx > 30 ? 'CRITICAL' : mx >= 15 ? 'HIGH' : mx >= 7.5 ? 'MODERATE' : 'LOW',
-    thunder: near ? 'HIGH' : idx >= 0 ? 'MODERATE' : 'LOW',
-    flood: mx > 30 || acc >= 200 ? 'CRITICAL' : mx >= 15 || acc >= 100 ? 'HIGH' : mx >= 7.5 || acc >= 50 ? 'MODERATE' : 'LOW',
-    landslide: band(s3, 75, 150, 300), cyclone: band(wind, 62, 89, 118) };
-}
-function buildHazards(w, s) {
-  const H = [], SRC = w ? `${w.source} forecast data — estimated, NOT an official warning` : '';
-  const upd = w ? `Forecast fetched ${fmtTime(w.fetched)}` : 'Not available';
-  if (w) {
-    const e = estimate(w), note = w.stepH === 3 ? ' 3-hourly data can understate short peaks.' : '';
-    H.push({ name: 'Flood', icon: '🌊', level: e.flood, desc: `Estimated from forecast rainfall: peak ${e.mx.toFixed(1)} mm/h, about ${e.tot.toFixed(0)} mm in 24 h, up to ${e.dmax.toFixed(0)} mm in one forecast day. River levels, drainage and terrain are not considered.${note}`,
-      update: upd, source: SRC, precaution: 'Avoid low-lying areas, rivers and flooded roads. Follow your LGU/DRRMO advisories and be ready to evacuate if told to.' });
-    H.push({ name: 'Heavy Rainfall', icon: '🌧️', level: e.rain, desc: `Forecast peak intensity about ${e.mx.toFixed(1)} mm/h and roughly ${e.tot.toFixed(1)} mm over the next 24 h.${note}`,
-      update: upd, source: SRC, precaution: 'Avoid rivers and low-lying roads during heavy rain. A LOW estimate does not guarantee safety.' });
-    H.push({ name: 'Thunderstorm', icon: '⛈️', level: e.thunder,
-      desc: e.idx < 0 && !w.thunderNow ? 'No thunderstorm conditions indicated in the next 24 h by the forecast.' : w.thunderNow ? 'Thunderstorm conditions indicated right now by the forecast.' : `Forecast indicates thunderstorm conditions in about ${e.idx * w.stepH} h.`,
-      update: upd, source: SRC, precaution: 'Stay indoors, avoid open fields, tall trees and water, and unplug sensitive electronics during lightning.' });
-    H.push({ name: 'Tropical Cyclone', icon: '🌀', level: e.cyclone, desc: `Strongest forecast wind about ${e.wind.toFixed(0)} km/h (pressure ${num(w.pressure, 0, ' hPa')}). This is a strong-wind indicator based on wind-speed thresholds, not a cyclone track or bulletin.`,
-      update: upd, source: SRC, precaution: 'If strong winds are forecast, secure loose objects, prepare a go-bag and follow your LGU/DRRMO.' });
-    H.push({ name: 'Landslide', icon: '⛰️', level: e.landslide, desc: `Estimated from about ${e.s3.toFixed(0)} mm of forecast rain over the next 3 days. Slope, soil and geology are not considered, so this is only a rain-triggered indication.`,
-      update: upd, source: SRC, precaution: 'On or near slopes, watch for cracks, tilting trees and muddy water, and move early if advised.' });
-    if (e.wind >= 62) H.push({ name: 'Storm Surge', icon: '🌊', level: e.cyclone, desc: 'Strong forecast winds could raise coastal water levels. Relevant to coastal areas only; sea level is not modelled.',
-      update: upd, source: SRC, precaution: 'In coastal zones, follow LGU instructions on preemptive evacuation.' });
-  } else {
-    ['Flood|🌊', 'Heavy Rainfall|🌧️', 'Thunderstorm|⛈️', 'Tropical Cyclone|🌀', 'Landslide|⛰️'].forEach(x => { const [n, i] = x.split('|');
-      H.push({ name: n, icon: i, level: 'UNAVAILABLE', desc: 'Weather data could not be retrieved, so this hazard is not classified.', update: 'Not available', source: 'Weather provider unreachable', precaution: 'Follow advisories from your local DRRMO.' }); });
-  }
-  if (state.quakeOK) {
-    const q = state.quakes.map(e => ({ ...e, d: km(s.lat, s.lon, e.lat, e.lon) })).filter(e => e.d <= 100), top = q.slice().sort((a, b) => b.mag - a.mag)[0];
-    H.push({ name: 'Earthquake', icon: '📳', level: 'NOT CLASSIFIED', desc: q.length ? `${q.length} USGS-recorded M2.5+ event(s) within 100 km in the last 30 days. Strongest: M${top.mag.toFixed(1)}, ${top.d.toFixed(0)} km away (${fmtDT(top.time)}). Latest: M${q[0].mag.toFixed(1)}, ${fmtDT(q[0].time)}.` : 'No USGS-recorded M2.5+ events within 100 km in the last 30 days. This is not an indication of seismic safety.',
-      update: `USGS feed checked ${fmtTime(state.lastOK || Date.now())}`, source: 'USGS earthquake catalog (recorded events, not a risk rating)', precaution: 'Drop, Cover and Hold during shaking; move to high ground after strong coastal quakes.' });
-  } else {
-    H.push({ name: 'Earthquake', icon: '📳', level: 'UNAVAILABLE', desc: 'The earthquake feed could not be retrieved.', update: 'Not available', source: 'USGS feed unreachable', precaution: 'Drop, Cover and Hold during shaking.' });
-  }
-  return H;
-}
-function weatherHTML(w) {
-  const wd = w.hourly, mxT = Math.max(...wd.map(h => h.temp)), mnT = Math.min(...wd.map(h => h.temp)), tot = wd.reduce((a, h) => a + h.rain * w.stepH, 0), th = wd.filter(h => h.thunder).length;
-  return `<section class="blk"><h4>LIVE WEATHER CONDITIONS</h4>
-    <div class="wx-main"><div class="ic">${w.icon}</div><div><div class="t">${num(w.temp, 1, '°C')}</div><div class="d">${esc(w.desc)}</div></div></div>
-    <div class="tiles"><div class="tile"><span>Feels like</span><b>${num(w.feels, 1, '°C')}</b></div><div class="tile"><span>Humidity</span><b>${num(w.humidity, 0, '%')}</b></div>
-    <div class="tile"><span>Wind</span><b>${num(w.wind, 0, ' km/h')}</b></div><div class="tile"><span>Wind dir.</span><b>${compass(w.windDir)}</b></div>
-    <div class="tile"><span>Pressure</span><b>${num(w.pressure, 0, ' hPa')}</b></div><div class="tile"><span>Clouds</span><b>${num(w.cloud, 0, '%')}</b></div>
-    <div class="tile"><span>Rainfall</span><b>${num(w.rain, 1, ' mm')}</b></div><div class="tile"><span>Visibility</span><b>${num(w.vis, 1, ' km')}</b></div><div class="tile"><span>Updated</span><b>${fmtTime(w.fetched).slice(0, 5)}</b></div></div>
-    <div class="src-line">Source: ${w.source}${w.source === 'Open-Meteo' && !OW_KEY ? ' (no OpenWeather key set)' : ''} · fetched ${fmtTime(w.fetched)}</div></section>
-  <section class="blk"><h4>WEATHER FORECAST</h4>
-    <div class="hourly">${wd.map(h => `<div class="hr ${h.thunder ? 'th' : ''}"><small>${h.label}</small><div class="e">${h.icon}</div><b>${Math.round(h.temp)}°</b><small>${num(h.pop, 0, '%')}</small><small>${h.rain.toFixed(1)}mm/h</small></div>`).join('')}</div>
-    <div class="src-line">${w.stepH === 3 ? '3-hourly' : 'Hourly'} · next 24 h</div>
-    <div class="summary">Expected rainfall (24 h): <b>${tot.toFixed(1)} mm</b> · Temperature: <b>${mnT.toFixed(0)}–${mxT.toFixed(0)}°C</b> · Thunderstorm possibility: <b>${th ? `indicated in ${th} of ${wd.length} periods` : 'not indicated'}</b></div>
-    <div class="days">${w.daily.map(d => `<div class="day"><b>${new Date(d.date + 'T12:00:00').toLocaleDateString('en-PH', { weekday: 'short', day: 'numeric' })}</b><span>${d.icon}</span><small>${num(d.min, 0)}° / ${num(d.max, 0)}° · ${num(d.rain, 1, ' mm')}${d.thunder ? ' · ⛈️' : ''}</small><small>${num(d.pop, 0, '%')} rain</small></div>`).join('')}</div></section>`;
-}
-function renderPanel() {
-  const s = state.sel, el = $('#panelBody');
-  if (!s) { el.innerHTML = '<div class="empty"><div class="big">🗺️</div><p>Search a place or click anywhere on the map to see weather and hazard information for that point.</p></div>'; return; }
-  let h = `<section class="blk"><h4>LOCATION INFORMATION</h4><div class="kv"><div><span>Location</span><b>${esc(s.name)}</b></div><div><span>Province</span><b>${esc(s.province)}</b></div>
-    <div><span>Latitude</span><b>${s.lat.toFixed(5)}</b></div><div><span>Longitude</span><b>${s.lon.toFixed(5)}</b></div>
-    <div class="wide"><span>Current date &amp; time (PHT)</span><b id="clock">${fmtDT(Date.now())}</b></div></div></section>`;
-  if (s.status === 'loading') h += '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
-  else if (s.status === 'error') h += `<div class="err-box"><b>Weather data unavailable.</b> ${esc(s.err || '')}<br><button class="btn sm" id="retryWx" style="margin-top:8px">Retry</button></div>`;
-  else h += weatherHTML(s.w);
-  if (s.status !== 'loading') {
-    const hz = buildHazards(s.status === 'ok' ? s.w : null, s), lv = [['LOW', 'low'], ['MODERATE', 'mod'], ['HIGH', 'high'], ['CRITICAL', 'crit'], ['UNAVAILABLE', 'na']];
-    h += `<section class="blk"><h4>HAZARD INFORMATION</h4><div class="legend">${lv.map(([n, c]) => `<button class="chip c-${c} ${state.hzFilter === c ? 'on' : ''}" data-f="${c}"><i></i>${n}</button>`).join('')}</div>
-      ${hz.map(x => { const c = lvlCls(x.level); return `<details class="hz c-${c} ${state.hzFilter && state.hzFilter !== c ? 'hidden' : ''}"><summary><span>${x.icon} ${x.name}</span><em class="badge">${x.level}</em></summary>
-        <div class="in"><p>${esc(x.desc)}</p><dl><dt>Latest available update</dt><dd>${esc(x.update)}</dd><dt>Data source</dt><dd>${esc(x.source)}</dd><dt>Recommended precaution</dt><dd>${esc(x.precaution)}</dd></dl></div></details>`; }).join('')}
-      <div class="src-line">Hazard levels are estimates derived from forecast data (OpenWeather when a key is set), not official warnings. Always follow your local DRRMO.</div></section>`;
-  }
-  const open = $$('details.hz[open]', el).map(d => d.querySelector('summary span').textContent);
-  el.innerHTML = h;
-  $$('details.hz', el).forEach(d => { if (open.includes(d.querySelector('summary span').textContent)) d.open = true; });
-  $$('.chip[data-f]', el).forEach(b => b.onclick = () => { state.hzFilter = state.hzFilter === b.dataset.f ? null : b.dataset.f; renderPanel(); });
-  const r = $('#retryWx'); if (r) r.onclick = () => loadSelWeather();
-}
-const openPanel = () => { $('#stage').classList.remove('panel-closed'); setTimeout(() => state.map.invalidateSize(), 50); };
-
-/* ---------- updates / resources / sources ---------- */
-function renderUpdates() {
-  const rows = [], NAMES = [['rain', 'Heavy rainfall', '🌧️'], ['flood', 'Flood', '🌊'], ['thunder', 'Thunderstorm', '⛈️'], ['landslide', 'Landslide', '⛰️'], ['cyclone', 'Strong wind (cyclone indicator)', '🌀']];
-  state.mon.forEach((w, i) => { const e = estimate(w), p = PLACES[i];
-    NAMES.forEach(([k, n, ic]) => { if (LV_RANK[e[k]] >= 1) rows.push({ r: LV_RANK[e[k]], html: `<div class="upd-item"><div class="when">${fmtTime(w.fetched)}</div><div>${ic} <b>${n}: ${e[k]}</b> — ${esc(p.n)}, ${esc(p.p)} <span class="tag derived">${esc(w.source)} estimate</span></div></div>` }); }); });
-  rows.sort((a, b) => b.r - a.r);
-  let h = rows.length ? rows.slice(0, 8).map(r => r.html).join('') : state.monOK ? '<p class="muted">No elevated hazard estimates for monitored places in the current forecast.</p>' : state.monOK === false ? '<p class="muted">Forecast data unavailable.</p>' : '<p class="muted">Loading forecast data…</p>';
-  if (state.quakeOK && state.quakes.length) h += state.quakes.slice(0, 5).map(q => `<div class="upd-item"><div class="when">${fmtDT(q.time)}</div><div>📳 <b>M${q.mag.toFixed(1)} earthquake</b> — ${esc(q.place)}, depth ${num(q.depth, 0, ' km')} <span class="tag live">USGS</span> <a href="${esc(q.url)}" target="_blank" rel="noopener">details</a></div></div>`).join('');
-  else if (state.quakeOK) h += '<p class="muted">No M2.5+ earthquakes recorded by USGS in Northern Mindanao in the last 30 days.</p>';
-  h += '<p class="muted" style="margin-top:10px">Hazard levels are estimates from forecast data and are not official warnings. Follow your local DRRMO.</p>';
-  $('#updates').innerHTML = h;
-}
-function renderSources() {
-  const st = (v, okT = 'Connected') => v === null ? '⏳ Connecting' : v ? `✅ ${okT}` : '❌ Unreachable';
-  const ow = !OW_KEY ? '⚠️ No key set — Open-Meteo fallback in use' : state.monOK === null ? '⏳ Connecting' : state.monSrc === 'OpenWeather' ? '✅ Connected' : '⚠️ Key set but requests failed — fallback in use';
-  const rows = [
-    ['OpenWeather', 'Current weather, forecast and hazard estimates (flood, rainfall, thunderstorm, wind, landslide)', ow, 'Forecast data · hazard levels are estimates'],
-    ['Open-Meteo', 'Weather fallback when no OpenWeather key', st(state.monOK), 'Forecast data'],
-    ['USGS Earthquake Catalog', 'Earthquake events (M2.5+, 30 days)', st(state.quakeOK), 'Recorded events'],
-    ['RainViewer', 'Rainfall radar layer', st(state.rainOK), 'Radar observation'],
-    ['OpenStreetMap Nominatim', 'Search & reverse geocoding', 'On demand', 'Geocoding']
-  ];
-  $('#srcBody').innerHTML = rows.map(r => `<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('');
-}
-
-/* ---------- search ---------- */
-let sTimer, sCtl, items = [], hl = -1;
-const sIn = $('#q'), sList = $('#sugg');
-const hideSugg = () => { sList.hidden = true; items = []; hl = -1; };
-function drawSugg(msg) {
-  const li = items.map((it, i) => `<li data-i="${i}" class="${i === hl ? 'hl' : ''}"><b>${esc(it.name)}</b><small>${esc(it.sub)}</small> <span class="src">${it.local ? 'Monitored' : 'OSM'}</span></li>`);
-  if (msg) li.push(`<li class="msg">${msg}</li>`);
-  sList.innerHTML = li.join(''); sList.hidden = !li.length;
-}
-function pick(it) { sIn.value = it.name; hideSugg(); $('#clearQ').hidden = false; selectLocation({ lat: it.lat, lon: it.lon, name: it.name, province: it.province }, { zoom: it.zoom || 14 }); }
-async function remoteSearch(v, autoPick) {
-  if (sCtl) sCtl.abort(); sCtl = new AbortController(); $('#qSpin').hidden = false;
-  const local = localMatches(v);
-  try {
-    const j = await fetchJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=10&countrycodes=ph&viewbox=123.2,9.5,125.9,7.2&bounded=1&q=${encodeURIComponent(v)}`, { signal: sCtl.signal });
-    if (!Array.isArray(j)) throw new Error('Bad response');
-    const rem = j.map(r => ({ name: r.name || (r.display_name || '').split(',')[0], sub: r.display_name, lat: +r.lat, lon: +r.lon, province: provinceOf(r.address), ok: inNM(r.address) })).filter(r => r.ok && isFinite(r.lat) && isFinite(r.lon));
-    items = [...local, ...rem.filter(r => !local.some(l => l.name.toLowerCase() === r.name.toLowerCase()))]; hl = -1;
-    drawSugg(items.length ? '' : 'No match in Northern Mindanao (Bukidnon, Misamis Oriental, Misamis Occidental, Lanao del Norte, Camiguin). Places outside the region are not supported.');
-    if (autoPick && items.length) pick(items[0]);
-  } catch (e) { if (e.message === 'Request timed out' && sCtl.signal.aborted) return; if (sCtl.signal.aborted && e.message !== 'Request timed out') return;
-    items = local; drawSugg(`Search service unavailable (${esc(e.message)}). ${local.length ? 'Showing monitored places only.' : 'Please check your connection and try again.'}`); }
-  finally { $('#qSpin').hidden = true; }
-}
-const localMatches = v => PLACES.filter(p => p.n.toLowerCase().includes(v.toLowerCase())).map(p => ({ name: p.n, sub: p.p + ', Northern Mindanao', lat: p.lat, lon: p.lon, province: p.p, zoom: 12, local: true }));
-sIn.addEventListener('input', () => {
-  const v = sIn.value.trim(); $('#clearQ').hidden = !v; clearTimeout(sTimer);
-  if (!v) { hideSugg(); return; }
-  if (v.length < 3) { items = []; drawSugg('Type at least 3 characters to search.'); return; }
-  items = localMatches(v); hl = -1; drawSugg(''); sTimer = setTimeout(() => remoteSearch(v), 550);
-});
-sIn.addEventListener('keydown', e => {
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!items.length) return; e.preventDefault(); hl = (hl + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; drawSugg(''); }
-  else if (e.key === 'Enter') { e.preventDefault(); const v = sIn.value.trim(); if (v.length < 3) { toast('Please enter at least 3 characters.'); return; }
-    if (hl >= 0 && items[hl]) pick(items[hl]); else { clearTimeout(sTimer); remoteSearch(v, true); } }
-  else if (e.key === 'Escape') hideSugg();
-});
-sList.addEventListener('mousedown', e => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); pick(items[+li.dataset.i]); } });
-$('#clearQ').addEventListener('click', () => { sIn.value = ''; $('#clearQ').hidden = true; hideSugg(); if (sCtl) sCtl.abort(); $('#qSpin').hidden = true; sIn.focus(); });
-document.addEventListener('click', e => { if (!$('#searchBox').contains(e.target)) hideSugg(); });
-
-/* ---------- UI wiring ---------- */
-function showView(v) {
-  $$('.view').forEach(x => x.classList.toggle('active', x.id === 'view-' + v));
-  $$('.nav-item[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === v));
-  $('#app').classList.remove('open');
-  if (v === 'dashboard' && state.map) setTimeout(() => state.map.invalidateSize(), 50);
-  window.scrollTo({ top: 0 });
-}
-async function refreshAll() {
-  const b = $('#btnRefresh'); b.classList.add('spin');
-  const jobs = [loadMonitored(), loadQuakes(), loadRain()];
-  if (state.sel) jobs.push(loadSelWeather());
-  await Promise.allSettled(jobs); b.classList.remove('spin'); toast('Data refreshed');
-}
-function setTheme(t) { document.documentElement.dataset.theme = t; try { localStorage.setItem('ndw-theme', t); } catch (e) { } $('#themeBtn').innerHTML = `<i data-lucide="${t === 'dark' ? 'sun' : 'moon'}"></i>`; icons(); }
-function wire() {
-  $$('.nav-item[data-view]').forEach(b => b.onclick = () => showView(b.dataset.view));
-  $('#collapseBtn').onclick = () => { $('#app').classList.toggle('collapsed'); setTimeout(() => state.map.invalidateSize(), 300); };
-  $('#menuBtn').onclick = () => $('#app').classList.toggle('open');
-  $('#themeBtn').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
-  $('#btnRefresh').onclick = refreshAll; $('#panelRefresh').onclick = () => state.sel ? loadSelWeather() : toast('Select a location first');
-  $('#btnLayers').onclick = () => $('#layersCard').classList.toggle('collapsed'); $('#lcClose').onclick = () => $('#layersCard').classList.add('collapsed');
-  $('#btnReset').onclick = () => { state.map.closePopup(); state.map.flyTo(REGION.center, REGION.zoom); };
-  $('#btnClear').onclick = () => { if (state.pin) state.map.removeLayer(state.pin); state.pin = null; state.sel = null; state.token++; state.hzFilter = null; renderPanel(); };
-  $('#btnPanel').onclick = () => { $('#stage').classList.toggle('panel-closed'); setTimeout(() => state.map.invalidateSize(), 50); };
-  $('#panelClose').onclick = () => { $('#stage').classList.add('panel-closed'); setTimeout(() => state.map.invalidateSize(), 50); };
-  $('#btnFull').onclick = () => { const s = $('#stage'); if (document.fullscreenElement) document.exitFullscreen(); else if (s.requestFullscreen) s.requestFullscreen().catch(() => toast('Full-screen is not available in this browser')); else toast('Full-screen is not supported here'); };
-  document.addEventListener('fullscreenchange', () => setTimeout(() => state.map.invalidateSize(), 150));
-  $('#btnLocate').onclick = () => {
-    if (!navigator.geolocation) { toast('Geolocation is not supported by this browser.'); return; }
-    toast('Requesting your location…');
-    navigator.geolocation.getCurrentPosition(p => selectLocation({ lat: p.coords.latitude, lon: p.coords.longitude, name: 'My location' }, { zoom: 14, reverse: true }),
-      e => toast(e.code === 1 ? 'Location permission denied.' : 'Could not determine your location.'), { enableHighAccuracy: true, timeout: 12000 });
+  map = L.map('map', { minZoom: 8 }).setView([8.4, 124.6], 8);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
+  QL = L.layerGroup().addTo(map); FAC = L.layerGroup().addTo(map); FL = new ExportLayer('', { svc: MGB.fl, opacity: .6, attribution: 'Hazard: DENR-MGB / GeoRiskPH' });
+  LS = new ExportLayer('', { svc: MGB.ls, opacity: .6, attribution: 'Hazard: DENR-MGB / GeoRiskPH' });
+  outline = L.layerGroup().addTo(map);
+  LG = L.control({ position: 'bottomleft' });
+  LG.onAdd = () => (LG.div = L.DomUtil.create('div', 'legend'));
+  LG.update = () => {
+    const rows = a => a.map(([t, c]) => `<div><span class="dot" style="background:${c}"></span>${t}</div>`).join('');
+    const P = [[QL, 'Earthquake strength', () => rows([['Weak (under 4)', '#21C7A8'], ['Moderate (4 to 4.9)', '#F59E0B'], ['Strong (5 or more)', '#EF4444']])],
+      [LS, 'Landslide risk', () => hzRows(MGB.ls, LW)],
+      [FL, 'Flood risk – how deep the water can get', () => hzRows(MGB.fl, FW)],
+      [FAC, 'Emergency facilities', () => rows([['Hospital / health center', '#EF4444'], ['Fire station', '#F59E0B'], ['Police station', '#00B8D9']])]].filter(p => map.hasLayer(p[0]));
+    LG.div.style.display = P.length ? '' : 'none';
+    LG.div.innerHTML = P.map(p => `<b>${p[1]}</b>${p[2]()}`).join('<hr>');
   };
-  setInterval(() => { const c = $('#clock'); if (c) c.textContent = fmtDT(Date.now()); }, 15000);
-  setInterval(() => { loadMonitored(); loadQuakes(); loadRain(); if (state.sel) loadSelWeather(); }, 10 * 60 * 1000);
+  LG.addTo(map);
+  map.on('overlayadd overlayremove', LG.update);
+  map.on('click', async e => {
+    if (!S.ready) return;
+    const { lat, lng } = e.latlng, p = prov(lat, lng);
+    if (!p) return toast('That point is outside Northern Mindanao (Region X) and is not supported.');
+    let name = `Selected point (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+    try { const r = await getJSON(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&lat=${lat}&lon=${lng}`); if (r.display_name) name = r.display_name.split(',').slice(0, 2).join(','); } catch { }
+    select({ lat, lon: lng, name, prov: p });
+  });
+  map.on('moveend', floodView); map.on('overlayadd', e => { if (e.layer === FL) floodView(); });
 }
+function drawRegion() {
+  outline.clearLayers();
+  S.regions.forEach(r => L.geoJSON(r.geo, { style: { color: '#00B8D9', weight: 1.5, fill: false, dashArray: '4' } }).bindTooltip(r.name, { sticky: true }).addTo(outline));
+  map.fitBounds(S.bounds); map.setMaxBounds(S.bounds.pad(.15));
+}
+
+/* ---------- search (Nominatim, validated against Region X) ---------- */
+const cache = new Map();
+$('#sf').onsubmit = async e => {
+  e.preventDefault();
+  if (!S.ready) return toast('Region X boundary is still loading.');
+  const q = $('#q').value.trim().replace(/\s+/g, ' ');
+  if (q.length < 3) return toast('Enter at least 3 characters.');
+  const b = S.bounds;
+  const u = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=15&countrycodes=ph&viewbox=${b.getWest()},${b.getNorth()},${b.getEast()},${b.getSouth()}&q=${encodeURIComponent(q)}`;
+  try {
+    $('#status').textContent = 'Searching…';
+    let r = cache.get(u); if (!r) { r = await getJSON(u); cache.set(u, r); }
+    if (!r.length) return toast(`“${q}” was not found.`);
+    const hit = r.map(x => ({ x, p: prov(+x.lat, +x.lon) })).find(o => o.p);
+    if (!hit) return toast(`“${q}” is outside Northern Mindanao (Region X) and is not supported.`);
+    const x = hit.x;
+    select({ lat: +x.lat, lon: +x.lon, name: x.display_name.split(',').slice(0, 3).join(','), prov: hit.p });
+  } catch (err) { toast('Search failed: ' + err.message); }
+  finally { $('#status').textContent = ''; }
+};
+
+/* ---------- selection → refresh everything ---------- */
+function select(l) {
+  S.loc = l; S.ac?.abort(); const sig = (S.ac = new AbortController()).signal;
+  S.wx = S.ls = S.fl = S.fac = null;
+  if (marker) marker.remove();
+  marker = L.marker([l.lat, l.lon]).addTo(map).bindPopup(`<b>${esc(l.name)}</b><br>${esc(l.prov)}<br>${l.lat.toFixed(5)}, ${l.lon.toFixed(5)}`).openPopup();
+  map.flyTo([l.lat, l.lon], 12);
+  ['c-weather', 'c-quake', 'c-ls', 'c-fl', 'c-alerts', 'c-volc', 'c-fac'].forEach(loading); over(); rep();
+  const run = async (id, fn) => { try { await fn(l, sig); } catch (e) { if (e.name === 'AbortError') return; fail(id); src(id, false); } over(); rep(); };
+  run('c-weather', weather); run('c-quake', quakes); run('c-ls', ls => hazard(ls, 'ls')); run('c-fl', fl => hazard(fl, 'fl')); run('c-alerts', alerts); run('c-volc', eonet); nowcast('c-ls', 'global_landslide_nowcast', sig); nowcast('c-fl', 'flood_nowcast', sig); run('c-fac', facilities);
+}
+
+/* ---------- weather (OpenWeather /data/2.5/weather – available on the free plan) ---------- */
+const key = () => sessionStorage.nmdiems_key || '';
+const owUrl = (lat, lon) => `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${encodeURIComponent(key())}`;
+const dir = d => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(d / 45) % 8];
+async function weather(l, sig) {
+  if (!key()) { card('c-weather', '<p class="warn">OpenWeather API key required. Please configure your API key in Settings to activate live weather monitoring.</p>'); src('OpenWeather', false); return; }
+  let d;
+  try { d = await getJSON(owUrl(l.lat, l.lon), sig); }
+  catch (e) { if (/401/.test(e.message)) { card('c-weather', '<p class="err">Invalid OpenWeather API key (HTTP 401). Check Settings. New keys can take a while to activate.</p>'); src('OpenWeather', false, 'Invalid key'); return; } throw e; }
+  const t = s => new Date(s * 1000).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' });
+  const w = d.weather?.[0] || {}, rain = d.rain ? (d.rain['1h'] ?? d.rain['3h']) + ' mm (' + (d.rain['1h'] != null ? '1 h' : '3 h') + ')' : 'None reported';
+  S.wx = { temp: d.main?.temp, desc: w.description, fetched: new Date(), obs: d.dt, txt: `${d.main?.temp} °C, ${w.description}, humidity ${d.main?.humidity}%, wind ${d.wind?.speed} m/s` };
+  card('c-weather', `<div class="row"><img width="64" height="64" alt="" src="https://openweathermap.org/img/wn/${esc(w.icon)}@2x.png"><div><span class="big">${d.main?.temp?.toFixed(1)}°C</span><br><span style="text-transform:capitalize">${esc(w.main)} – ${esc(w.description)}</span></div></div>` +
+    kv([['Feels like', d.main?.feels_like?.toFixed(1) + ' °C'], ['Humidity', d.main?.humidity + ' %'], ['Wind', d.wind?.speed + ' m/s ' + (d.wind?.deg != null ? dir(d.wind.deg) + ' (' + d.wind.deg + '°)' : '')],
+      ['Pressure', d.main?.pressure + ' hPa'], ['Visibility', d.visibility != null ? (d.visibility / 1000).toFixed(1) + ' km' : 'n/a'], ['Cloud cover', d.clouds?.all + ' %'],
+      ['Rainfall', rain], ['Sunrise / Sunset', d.sys?.sunrise ? t(d.sys.sunrise) + ' / ' + t(d.sys.sunset) + ' PHT' : 'n/a'], ['Observed', ph(d.dt * 1000)], ['Retrieved', ph(S.wx.fetched)]]));
+  src('OpenWeather', true);
+}
+
+/* ---------- earthquakes (USGS catalogue filtered by Region X polygons) ---------- */
+async function quakes(l, sig) {
+  if (!S.eq || Date.now() - S.eq.t > 3e5) {
+    const b = S.bounds, from = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+    const d = await getJSON(`https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${from}&minmagnitude=2&orderby=time&limit=1000&minlatitude=${b.getSouth()}&maxlatitude=${b.getNorth()}&minlongitude=${b.getWest()}&maxlongitude=${b.getEast()}`, sig);
+    const list = (d.features || []).filter(f => f.geometry && prov(f.geometry.coordinates[1], f.geometry.coordinates[0]));
+    QL.clearLayers();
+    list.forEach(f => { const [x, y, z] = f.geometry.coordinates, m = f.properties.mag, c = m >= 5 ? '#EF4444' : m >= 4 ? '#F59E0B' : '#21C7A8';
+      f.mk = L.circleMarker([y, x], { radius: 3 + m * 2.2, color: c, fillColor: c, fillOpacity: .5, weight: 1 }).addTo(QL)
+        .bindPopup(`<b>M ${m}</b> – ${esc(f.properties.place)}<br>${ph(f.properties.time)} PHT<br>Depth ${z} km · ${y.toFixed(3)}, ${x.toFixed(3)}<br><a href="${esc(f.properties.url)}" target="_blank" rel="noopener">USGS event page</a>`); });
+    S.eq = { t: Date.now(), list, fetched: new Date() };
+  }
+  const v = S.eq.list.map(f => ({ f, d: km(l.lat, l.lon, f.geometry.coordinates[1], f.geometry.coordinates[0]) })).sort((a, b) => b.f.properties.time - a.f.properties.time).slice(0, 12);
+  S.eqView = v; S.eqLatest = v[0];
+  card('c-quake', (v.length ? '<ul class="l">' + v.map((o, i) => `<li data-i="${i}"><b>Magnitude ${o.f.properties.mag}</b> – ${esc(o.f.properties.place)}<br><span class="mut">${ph(o.f.properties.time)} · ${o.f.geometry.coordinates[2]} km deep · ${o.d.toFixed(0)} km away</span></li>`).join('') + '</ul>'
+      : '<p class="mut">No earthquakes recorded in the region in the past year.</p>') + `<p class="mut">Updated ${ph(S.eq.fetched)}</p>`);
+  src('USGS', true);
+}
+$('#c-quake').onclick = e => { const li = e.target.closest('li'); if (!li) return; const o = S.eqView[+li.dataset.i]; map.flyTo(o.f.mk.getLatLng(), 11); o.f.mk.openPopup(); };
+
+/* ---------- MGB hazard (ArcGIS REST point query on actual layers) ---------- */
+const layerMemo = {};
+const svcLayers = (svc, sig) => layerMemo[svc] ??= getJSON(svc + '?f=json', sig).then(i => ({ date: i.editingInfo?.lastEditDate ? new Date(i.editingInfo.lastEditDate).toISOString().slice(0, 10) : null, layers: (i.layers || []).filter(x => !x.subLayerIds) })).catch(e => { delete layerMemo[svc]; throw e; });
+async function identify(svc, re, l, sig) {
+  const { date, layers } = await svcLayers(svc, sig);
+  const out = await Promise.all(layers.filter(x => re.test(x.name)).slice(0, 30).map(async x => {
+    try { const d = await getJSON(`${svc}/${x.id}/query?f=json&where=1%3D1&geometry=${l.lon},${l.lat}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false`, sig);
+      return (d.features || []).map(f => ({ layer: x.name, a: f.attributes })); } catch (e) { if (e.name === 'AbortError') throw e; return []; }
+  }));
+  return { date, items: out.flat() };
+}
+async function hazard(l, k) {
+  const id = 'c-' + k, jobs = [identify(MGB[k], /./, l, S.ac.signal)];
+  const res = await Promise.allSettled(jobs);
+  if (res[0].status === 'rejected' && res[0].reason.name === 'AbortError') return;
+  const ok = res.filter(r => r.status === 'fulfilled').map(r => r.value);
+  if (!ok.length) throw res[0].reason;
+  const items = ok.flatMap(r => r.items), dates = ok.map(r => r.date).filter(Boolean);
+  S[k] = items;
+  const W = k === 'ls' ? LW : FW;
+  card(id, items.length ? items.slice(0, 4).map(i => { const v = lvl(i.a); return v ? `<p><span class="tag" style="background:${COL[v]}">${esc(v)}</span> ${esc(W[v])}</p>` : `<p><b>${esc(i.layer)}</b></p><table>` + Object.entries(i.a).filter(([, x]) => x != null && x !== '' && String(x).length < 60).slice(0, 5).map(([a, x]) => `<tr><td class="mut">${esc(a)}</td><td>${esc(x)}</td></tr>`).join('') + '</table>'; }).join('') + '<p class="mut">Source: DENR-MGB</p>'
+    : `<p class="mut">${NOHAZ}</p>`);
+  src('DENR-MGB ' + (k === 'ls' ? 'landslide' : 'flood') + ' maps', true);
+}
+function floodView() { } // flood now drawn as a map-image layer (no polygon download needed)
+
+/* ---------- GDACS alerts ---------- */
+async function alerts(l, sig) {
+  if (!S.gd || Date.now() - S.gd.t > 6e5) {
+    const to = new Date(), from = new Date(Date.now() - 30 * 864e5), f = d => d.toISOString().slice(0, 10);
+    const d = await getJSON(`https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=EQ;TC;FL;VO;DR;WF&fromdate=${f(from)}&todate=${f(to)}`, sig);
+    S.gd = { t: Date.now(), fetched: to, list: (d.features || []).filter(x => x.geometry?.type === 'Point' && prov(x.geometry.coordinates[1], x.geometry.coordinates[0])) };
+  }
+  const v = S.gd.list; S.alerts = v;
+  card('c-alerts', v.length ? '<ul class="l">' + v.map(x => { const p = x.properties; return `<li><b>${esc(p.eventtype)}</b> – ${esc(p.name || p.eventname || '')} <span class="tag" style="background:${/red/i.test(p.alertlevel) ? '#EF4444' : /orange/i.test(p.alertlevel) ? '#F59E0B' : '#21C7A8'}">${esc(p.alertlevel)}</span><br><span class="mut">${esc((p.fromdate || '').slice(0, 10))}${p.description ? ' · ' + esc(p.description) : ''}</span></li>`; }).join('') + '</ul>' : '<p class="mut">No alerts in the region right now.</p>');
+  src('GDACS', true);
+}
+
+/* ---------- NASA EONET (volcanoes, floods, landslides…) + NASA PMM nowcast products ---------- */
+async function eonet(l, sig) {
+  if (!S.eo || Date.now() - S.eo.t > 6e5) {
+    const b = S.bounds, d = await getJSON(`https://eonet.gsfc.nasa.gov/api/v3/events?status=all&days=90&bbox=${b.getWest()},${b.getNorth()},${b.getEast()},${b.getSouth()}`, sig);
+    S.eo = { t: Date.now(), fetched: new Date(), list: (d.events || []).map(e => { const g = [...(e.geometry || [])].reverse().find(x => x.type === 'Point'); return g && prov(g.coordinates[1], g.coordinates[0]) ? { e, g } : null; }).filter(Boolean) };
+  }
+  const v = S.eo.list.map(o => ({ ...o, d: km(l.lat, l.lon, o.g.coordinates[1], o.g.coordinates[0]) })).sort((a, b) => new Date(b.g.date) - new Date(a.g.date));
+  S.eoV = v;
+  card('c-volc', v.length ? '<ul class="l">' + v.map(o => `<li><b>${esc(o.e.title)}</b> <span class="tag" style="background:${o.e.closed ? '#94a3b8' : '#F59E0B'}">${o.e.closed ? 'ended' : 'ongoing'}</span><br><span class="mut">${esc((o.e.categories || []).map(c => c.title).join(', '))} · ${ph(o.g.date)} · ${o.d.toFixed(0)} km away${o.e.sources?.[0]?.url ? ` · <a href="${esc(o.e.sources[0].url)}" target="_blank" rel="noopener">details</a>` : ''}</span></li>`).join('') + '</ul>' : '<p class="mut">No volcanic or natural events reported in the region recently.</p>');
+  src('NASA EONET', true);
+}
+async function nowcast(id, q, sig) {
+  const box = $('#' + id + ' .n'); box.innerHTML = '';
+  try {
+    const d = await getJSON(`https://pmmpublisher.pps.eosdis.nasa.gov/opensearch?q=${q}&limit=10`, sig, { headers: { Accept: 'application/json' } });
+    const items = Array.isArray(d) ? d : d.items || d.features || d.entries || d.results || [];
+    const pick = it => ({ t: it.title || it.properties?.title || it.id || 'Product', d: it.properties?.date || it.properties?.updated || it.updated || it.date || '', u: it.properties?.related?.[0]?.href || it.links?.[0]?.href || it.link || it.url || '' });
+    box.innerHTML = items.length ? `<hr><b>NASA latest ${q.includes('flood') ? 'flood' : 'landslide'} maps</b><ul class="l">` + items.slice(0, 5).map(pick).map(p => `<li>${p.u && /^https?:/.test(p.u) ? `<a href="${esc(p.u)}" target="_blank" rel="noopener">${esc(p.t)}</a>` : esc(p.t)} <span class="mut">${esc(p.d)}</span></li>`).join('') + '</ul>' : '';
+    src('NASA PMM ' + q, true);
+  } catch (e) { box.innerHTML = ''; }
+}
+
+/* ---------- emergency facilities (BetterGov PH critical-facilities dataset) ---------- */
+const FAC_URL = 'https://huggingface.co/datasets/bettergovph/critical-facilities/resolve/main/facilities.json';
+const FT = t => t.amenity === 'hospital' ? ['Hospital', '#EF4444'] : t.amenity === 'fire_station' ? ['Fire station', '#F59E0B'] : ['Police station', '#00B8D9'];
+async function getFacilities() {
+  // Nationwide file: downloaded once, then filtered to Region X polygons and cached in memory.
+  S.facP ??= (async () => {
+    const response = await fetch(FAC_URL);
+    if (!response.ok) throw new Error('Failed to load facilities (HTTP ' + response.status + ')');
+    const facilities = await response.json();
+    return { fetched: new Date(), list: facilities.filter(f => ['hospital', 'fire_station', 'police_station'].includes(f.type) && f.geometry?.coordinates && prov(f.geometry.coordinates[1], f.geometry.coordinates[0])) };
+  })().catch(e => { S.facP = null; throw e; });
+  return S.facP;
+}
+async function facilities(l, sig) {
+  const r = +$('#rad').value, { list, fetched } = await getFacilities();
+  if (sig.aborted) return;
+  FAC.clearLayers();
+  const v = list.map(f => ({ e: { tags: { name: f.name, amenity: f.type } }, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] }))
+    .map(o => ({ ...o, d: km(l.lat, l.lon, o.lat, o.lon) })).filter(o => o.d <= r / 1000).sort((a, b) => a.d - b.d);
+  S.fac = v;
+  v.forEach(o => { const t = o.e.tags, [ty, c] = FT(t);
+    o.mk = L.circleMarker([o.lat, o.lon], { radius: 6, color: '#fff', weight: 1, fillColor: c, fillOpacity: .9 }).addTo(FAC)
+      .bindPopup(`<b>${esc(t.name || 'Unnamed')}</b><br>${ty}<br>${o.lat.toFixed(5)}, ${o.lon.toFixed(5)}<br>`); });
+  const cnt = {}; v.forEach(o => { const k = FT(o.e.tags)[0]; cnt[k] = (cnt[k] || 0) + 1; });
+  card('c-fac', `<p class="mut">${v.length} within ${r / 1000} km${v.length ? ': ' + Object.entries(cnt).map(([k, n]) => k + ' ' + n).join(', ') : ''}</p>` +
+    (v.length ? '<ul class="l">' + v.slice(0, 25).map((o, i) => `<li data-i="${i}"><span class="dot" style="background:${FT(o.e.tags)[1]}"></span><b>${esc(o.e.tags.name || 'Unnamed')}</b> – ${FT(o.e.tags)[0]}<br><span class="mut">${o.d.toFixed(1)} km away</span></li>`).join('') + '</ul>' : '<p class="mut">None found nearby. Try a larger radius.</p>'));
+  src('Facilities (BetterGov PH)', true);
+}
+$('#c-fac').onclick = e => { const li = e.target.closest('li'); if (!li) return; const o = S.fac[+li.dataset.i]; map.flyTo([o.lat, o.lon], 16); o.mk.openPopup(); };
+$('#b-fac').onclick = () => { if (!S.loc) return toast('Select a location first.'); loading('c-fac'); facilities(S.loc, S.ac.signal).catch(e => e.name !== 'AbortError' && fail('c-fac')); };
+
+/* ---------- overview, sources, report ---------- */
+const hz = x => x == null ? '…' : !x.length ? 'No verified classification' : [...new Set(x.map(i => lvl(i.a) || 'unclassified'))].join(', ');
+function over() {
+  const l = S.loc;
+  if (!l) return card('c-over', '<p class="mut">Search or click a place inside Northern Mindanao. Nothing is shown until a location is selected.</p>');
+  const e = S.eqLatest;
+  card('c-over', kv([['Location', esc(l.name)], ['Province', esc(l.prov)], ['Coordinates', l.lat.toFixed(5) + ', ' + l.lon.toFixed(5)],
+    ['Weather', S.wx ? `${S.wx.temp?.toFixed(1)} °C, ${esc(S.wx.desc)}` : key() ? '…' : 'API key required (Settings)'],
+    ['Latest earthquake (USGS)', e ? `M ${e.f.properties.mag}, ${esc(e.f.properties.place)}, ${ph(e.f.properties.time)}` : S.eq ? 'None in the last 12 months' : '…'],
+    ['Landslide susceptibility', esc(hz(S.ls))], ['Flood susceptibility', esc(hz(S.fl))], ['GDACS alerts in Region X', S.alerts ? S.alerts.length : '…']]));
+}
+function srcCard() {
+  const e = Object.entries(S.src);
+  card('c-src', e.length ? '<table><tr><th>Source</th><th>Last updated</th></tr>' + e.map(([n, x]) => `<tr><td>${esc(n)}</td><td>${ph(x.t)}</td></tr>`).join('') + '</table>' : '<p class="mut">Select a location to load data.</p>');
+}
+function reportText() {
+  const l = S.loc; if (!l) return null;
+  const q = (S.eqView || []).slice(0, 5).map(o => `  M${o.f.properties.mag} ${o.f.properties.place} (${ph(o.f.properties.time)})`).join('\n') || '  None retrieved';
+  return `NMDIEMS INFORMATIONAL REPORT (not an official emergency assessment)\nLocation: ${l.name}, ${l.prov}, Region X (${l.lat.toFixed(5)}, ${l.lon.toFixed(5)})\nGenerated: ${ph(new Date())}\n\nWEATHER (OpenWeather): ${S.wx ? S.wx.txt + ' – retrieved ' + ph(S.wx.fetched) : 'not retrieved (API key required or unavailable)'}\n\nEARTHQUAKES (USGS, past 12 months, nearest-in-time 5):\n${q}\n\nLANDSLIDE SUSCEPTIBILITY (DENR-MGB): ${hz(S.ls)}\nFLOOD SUSCEPTIBILITY (DENR-MGB): ${hz(S.fl)}\nGDACS ALERTS (30 days, Region X): ${S.alerts ? S.alerts.length : 'not retrieved'}\nNASA EONET EVENTS (90 days, Region X): ${S.eoV ? S.eoV.length : 'not retrieved'}\nMAPPED EMERGENCY FACILITIES (OSM): ${S.fac ? S.fac.length : 'not retrieved'}\n\nSources: OpenWeather, USGS, DENR-MGB, GDACS, OpenStreetMap/Overpass/Nominatim. Susceptibility is not an active event.`;
+}
+function rep() { const t = reportText(); card('c-rep', t ? `<pre style="white-space:pre-wrap;font:inherit">${esc(t)}</pre>` : '<p class="mut">Select a location to generate a report.</p>'); }
+$('#b-print').onclick = () => window.print();
+$('#b-dl').onclick = () => { const t = reportText(); if (!t) return toast('Select a location first.'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain' })); a.download = 'nmdiems-report.txt'; a.click(); URL.revokeObjectURL(a.href); };
+
+/* ---------- settings ---------- */
+const ks = (m, c) => { const e = $('#k-status'); e.textContent = m; e.className = c || 'mut'; };
+async function testKey() {
+  const k = $('#key').value.trim() || key();
+  if (!k) return ks('Enter an API key first.', 'warn');
+  const c = S.bounds ? S.bounds.getCenter() : { lat: 8.4, lng: 124.6 };
+  ks('Testing…');
+  try { await getJSON(`https://api.openweathermap.org/data/2.5/weather?lat=${c.lat}&lon=${c.lng}&appid=${encodeURIComponent(k)}`); ks('Connected – key is valid.', ''); return true; }
+  catch (e) { ks(/401/.test(e.message) ? 'Invalid API key (401). New keys may take a while to activate.' : /429/.test(e.message) ? 'Rate limit reached.' : 'Connection failed: ' + e.message, 'err'); return false; }
+}
+$('#k-show').onclick = e => { const i = $('#key'); i.type = i.type === 'password' ? 'text' : 'password'; e.target.textContent = i.type === 'password' ? 'Show' : 'Hide'; };
+$('#k-save').onclick = async () => { const k = $('#key').value.trim(); if (!k) return ks('Enter an API key first.', 'warn'); sessionStorage.nmdiems_key = k; if (await testKey() && S.loc) { loading('c-weather'); weather(S.loc, S.ac.signal).then(over).catch(e => e.name !== 'AbortError' && fail('c-weather')); } };
+$('#k-test').onclick = testKey;
+$('#k-clear').onclick = () => { sessionStorage.removeItem('nmdiems_key'); $('#key').value = ''; S.wx = null; ks('Key cleared.'); if (S.loc) weather(S.loc).then(over); };
+
+/* ---------- navigation & map controls ---------- */
+const VIEWS = [['dashboard', 'Dashboard'], ['map', 'Disaster Map'], ['weather', 'Weather Monitoring'], ['quake', 'Earthquake Monitoring'], ['landslide', 'Landslide Monitoring'], ['flood', 'Flood Monitoring'], ['facilities', 'Emergency Facilities'], ['report', 'Reports'], ['settings', 'Settings']];
+function mapView(v) {
+  [QL, FAC, LS, FL, outline].forEach(x => map.removeLayer(x));
+  const on = { dashboard: [QL, FAC], map: [QL, FAC], weather: [], quake: [QL], landslide: [LS], flood: [FL], facilities: [FAC] }[v] || [];
+  outline.addTo(map); on.forEach(x => x.addTo(map));
+  if (LC) { LC.remove(); LC = null; }
+  if (v === 'dashboard' || v === 'map') LC = L.control.layers(null, { 'Earthquakes (USGS)': QL, 'Landslide susceptibility (MGB)': LS, 'Flood susceptibility (MGB)': FL, 'Emergency facilities': FAC }).addTo(map);
+  LG.update(); floodView();
+}
+function view(v) {
+  document.body.dataset.view = v;
+  document.querySelectorAll('.card').forEach(c => c.hidden = !c.dataset.v.split(' ').includes(v));
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('#nav').classList.remove('open'); mapView(v); setTimeout(() => map && map.invalidateSize(), 50);
+}
+$('#nav nav').innerHTML = VIEWS.map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('');
+$('#nav nav').onclick = e => e.target.dataset.v && view(e.target.dataset.v);
+$('#menu').onclick = () => $('#nav').classList.toggle('open');
+$('#b-reset').onclick = () => S.bounds && map.fitBounds(S.bounds);
+$('#b-full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('#mapcard').requestFullscreen?.();
+document.onfullscreenchange = () => setTimeout(() => map.invalidateSize(), 100);
+$('#b-ref').onclick = () => { if (!S.loc) return toast('Select a location first.'); S.eq = S.gd = null; select(S.loc); };
+$('#b-loc').onclick = () => { if (!S.ready) return; map.locate({ setView: false, timeout: 10000 }); };
 
 /* ---------- boot ---------- */
-function boot() {
-  let t = 'light'; try { t = localStorage.getItem('ndw-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } catch (e) { }
-  initMap(); renderLayerList(); wire(); setTheme(t); renderKPIs(); renderUpdates(); renderSources(); renderPanel(); renderNotices(); updateStatus(); icons();
-  if (window.innerWidth < 860) $('#layersCard').classList.add('collapsed');
-  loadMonitored(); loadQuakes(); loadRain();
-}
-document.addEventListener('DOMContentLoaded', boot);
-})();
+initMap(); view('dashboard'); over(); rep(); srcCard();
+$('#key').value = key();
+map.on('locationfound', e => { const p = prov(e.latlng.lat, e.latlng.lng); p ? select({ lat: e.latlng.lat, lon: e.latlng.lng, name: 'My location', prov: p }) : toast('Your current location is outside Northern Mindanao (Region X).'); });
+map.on('locationerror', e => toast('Could not get your location: ' + e.message));
+loadRegion().then(() => { S.ready = true; drawRegion(); $('#status').textContent = '';  })
+  .catch(e => { $('#status').innerHTML = '<span class="err">' + esc(e.message) + ' – search disabled.</span> <button onclick="location.reload()">Retry</button>'; });
