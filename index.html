@@ -1,153 +1,102 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PROJECT NORMIN</title>
-<meta name="description" content="Northern Mindanao Disaster Mapping and Emergency Information System">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NMDIEMS – Disaster Intelligence &amp; Emergency Mapping System</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23071426'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%2300B8D9' stroke-width='4'/%3E%3Ccircle cx='32' cy='30' r='7' fill='%23EF4444'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="styles.css">
-
-<link rel="stylesheet" href="api-key.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="ui.css">
 </head>
-<body>
-<div class="app" id="app">
+<body data-view="dashboard">
 
+<!-- Logo symbol (reused everywhere) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#00B8D9"/><stop offset="1" stop-color="#21C7A8"/></linearGradient>
+    <symbol id="logo" viewBox="0 0 64 64">
+      <path d="M32 4 54 12v18c0 14-9 24-22 30C19 54 10 44 10 30V12z" fill="#0D1F35" stroke="url(#lg)" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="32" cy="28" r="12" fill="none" stroke="url(#lg)" stroke-width="2" opacity=".55"/>
+      <circle cx="32" cy="28" r="6" fill="none" stroke="url(#lg)" stroke-width="2" opacity=".8"/>
+      <path d="M32 18c-5 0-9 4-9 9 0 7 9 16 9 16s9-9 9-16c0-5-4-9-9-9z" fill="#EF4444"/>
+      <circle cx="32" cy="27" r="3.5" fill="#fff"/>
+    </symbol>
+  </defs>
+</svg>
 
-  <aside class="sidebar" id="sidebar">
-    <div class="brand">
-      <svg class="logo" viewBox="0 0 48 48" aria-label="NORMIN DISASTER WATCH logo">
-        <defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e4f9c"/><stop offset="1" stop-color="#0a2347"/></linearGradient></defs>
-        <path d="M24 3 6 9v13c0 11 7.6 19.4 18 23 10.4-3.6 18-12 18-23V9z" fill="url(#lg)" stroke="#22d3ee" stroke-width="1.5"/>
-        <path d="M24 11a8.5 8.5 0 0 0-8.5 8.5C15.5 27 24 37 24 37s8.5-10 8.5-17.5A8.5 8.5 0 0 0 24 11z" fill="#fff"/>
-        <path d="M24 14.8l5 8.9H19z" fill="#e11d48"/>
-        <rect x="23.4" y="17.8" width="1.2" height="3" rx=".5" fill="#fff"/><circle cx="24" cy="22.2" r=".7" fill="#fff"/>
-      </svg>
-      <div class="brand-text"><b>NORMIN</b><span>DISASTER WATCH</span></div>
+<!-- ========== ACCESS GATE ========== -->
+<div id="gate" role="dialog" aria-labelledby="g-title">
+  <div class="g-bg"><i></i><i></i><i></i></div>
+  <div class="g-card">
+    <div class="g-logo"><span class="ring"></span><span class="ring r2"></span><svg><use href="#logo"/></svg></div>
+    <h1 id="g-title">NMDIEMS</h1>
+    <p class="g-sub">Disaster Intelligence &amp; Emergency Mapping System</p>
+    <p class="g-reg">Northern Mindanao · Region X</p>
+    <form id="g-form" autocomplete="off">
+      <label for="g-key">OpenWeather API key</label>
+      <div class="g-field">
+        <input id="g-key" type="password" placeholder="Paste your API key" spellcheck="false" autocomplete="off">
+        <button type="button" id="g-eye" aria-label="Show key">👁</button>
+      </div>
+      <button id="g-go" class="g-primary"><span>Connect &amp; enter</span></button>
+      <p id="g-msg" class="g-msg"></p>
+    </form>
+    <div class="g-links">
+      <a href="https://home.openweathermap.org/users/sign_up" target="_blank" rel="noopener">Get a free key</a>
+      <button type="button" id="g-skip">Continue without weather →</button>
     </div>
-    <nav class="nav">
-      <button class="nav-item active" data-view="dashboard"><i data-lucide="layout-dashboard"></i><span>Dashboard &amp; Map</span></button>
-      <button class="nav-item" data-view="sources"><i data-lucide="database"></i><span>Data Sources</span></button>
-    </nav>
-    <div class="side-foot">
-      <button class="nav-item" id="collapseBtn" title="Collapse sidebar"><i data-lucide="chevrons-left"></i><span>Collapse</span></button>
-      <small>Not an official government service. For emergencies call your local emergency hotline.</small>
-    </div>
-  </aside>
-
-  <div class="main">
- 
-    <header class="topbar">
-      <button class="icon-btn only-mobile" id="menuBtn" title="Menu"><i data-lucide="menu"></i></button>
-      <div class="titleblock">
-        <h1>PROJECT NORMIN</h1>
-        <p>Northern Mindanao Disaster Intelligence and Emergency Mapping System</p>
-      </div>
-      <div class="search" id="searchBox">
-        <i data-lucide="search" class="s-ico"></i>
-        <input id="q" type="text" autocomplete="off" placeholder="Search city, municipality, barangay, or location..." aria-label="Search location">
-        <span class="spinner" id="qSpin" hidden></span>
-        <button class="icon-btn sm" id="clearQ" hidden title="Clear search"><i data-lucide="x"></i></button>
-        <ul class="sugg" id="sugg" hidden></ul>
-      </div>
-      <div class="top-actions">
-        <div class="status connecting" id="status" title=""><span class="dot"></span><span id="statusTxt">CONNECTING</span></div>
-        <div class="upd">Last update<br><b id="lastUpdate">—</b></div>
-       
-        <button class="icon-btn" id="keyBtn" type="button" title="Weather API key"><i data-lucide="key-round">🔑</i><span class="key-dot" id="keyDot" data-state="unset"></span></button>
-        <button class="icon-btn" id="themeBtn" title="Toggle dark / light mode"><i data-lucide="moon"></i></button>
-      </div>
-    </header>
-
-  
-    <section class="view active" id="view-dashboard">
-      <div class="kpis">
-        <div class="kpi"><i data-lucide="map-pinned"></i><div><span>Monitored locations</span><b id="kLoc">0</b><small>5 provinces</small></div></div>
-        <div class="kpi"><i data-lucide="cloud-alert"></i><div><span>Heavy rainfall (estimate)</span><b id="kWarn">…</b><small>places at moderate+ · forecast-based</small></div></div>
-        <div class="kpi"><i data-lucide="waves"></i><div><span>Flood watch (estimate)</span><b id="kFlood">…</b><small>places at moderate+ · rainfall-based</small></div></div>
-        <div class="kpi"><i data-lucide="activity"></i><div><span>Earthquakes (7 d, M2.5+)</span><b id="kQuake">—</b><small id="kQuakeS">USGS feed</small></div></div>
-        <div class="kpi"><i data-lucide="cloud-lightning"></i><div><span>Thunderstorm monitoring</span><b id="kThunder">—</b><small id="kThunderS">Forecast-model based</small></div></div>
-      </div>
-
-      <div class="stage" id="stage">
-        <div class="mapwrap">
-          <div id="map" aria-label="Interactive disaster map"></div>
-
-          <div class="map-tools">
-            <button class="tool" id="btnLayers" title="Layers"><i data-lucide="layers"></i></button>
-            <button class="tool" id="btnRefresh" title="Refresh weather &amp; data"><i data-lucide="refresh-cw"></i></button>
-            <button class="tool" id="btnLocate" title="Use my current location"><i data-lucide="locate-fixed"></i></button>
-            <button class="tool" id="btnReset" title="Reset map"><i data-lucide="rotate-ccw"></i></button>
-            <button class="tool" id="btnClear" title="Clear marker"><i data-lucide="map-pin-off"></i></button>
-            <button class="tool" id="btnFull" title="Full-screen map"><i data-lucide="maximize"></i></button>
-            <button class="tool" id="btnPanel" title="Toggle information panel"><i data-lucide="panel-right"></i></button>
-          </div>
-
-          <div class="layers-card" id="layersCard">
-            <div class="lc-head"><b>Map layers</b><button class="icon-btn sm" id="lcClose"><i data-lucide="x"></i></button></div>
-            <div id="layerList"></div>
-          </div>
-          <div class="notices" id="notices"></div>
-        </div>
-
-        <aside class="panel" id="panel">
-          <div class="panel-head">
-            <b>Location information</b>
-            <div>
-              <button class="icon-btn sm" id="panelRefresh" title="Refresh weather"><i data-lucide="refresh-cw"></i></button>
-              <button class="icon-btn sm" id="panelClose" title="Close panel"><i data-lucide="x"></i></button>
-            </div>
-          </div>
-          <div class="panel-body" id="panelBody"></div>
-        </aside>
-      </div>
-
-      <div class="card" id="updatesCard">
-        <h3><i data-lucide="newspaper"></i> Latest disaster-related updates</h3>
-        <div id="updates"></div>
-      </div>
-    </section>
-
-    <section class="view" id="view-sources">
-      <div class="card">
-        <h3><i data-lucide="database"></i> Data sources &amp; integration status</h3>
-        <p class="muted">Hazard levels are estimates derived from forecast data (OpenWeather when a key is set). They are not official warnings. Coverage is limited to Northern Mindanao, Philippines. To use OpenWeather, add your own key with the key button in the top bar.</p>
-        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Provider</th><th>Used for</th><th>Status</th><th>Type</th></tr></thead><tbody id="srcBody"></tbody></table></div>
-      </div>
-    </section>
-
-    <footer class="foot">© OpenStreetMap contributors · Weather: Open-Meteo / OpenWeather · Earthquakes: USGS · Radar: RainViewer · Academic project — not an official warning system.</footer>
+    <div class="g-load"><span class="spin"></span><span id="g-status">Preparing Region X boundary…</span></div>
+    <p class="g-note">Key is kept in this tab only (sessionStorage) and cleared when you close it.</p>
   </div>
 </div>
 
-
-<dialog id="keyDialog" class="key-dialog" aria-labelledby="keyTitle">
-  <form id="keyForm" class="kd-card" novalidate>
-    <div class="kd-head">
-      <h2 id="keyTitle"><i data-lucide="key-round"></i> Weather API key</h2>
-      <button type="button" class="icon-btn sm" id="kdClose" aria-label="Close"><i data-lucide="x">✕</i></button>
-    </div>
-    <p>Enter your free <a href="https://home.openweathermap.org/api_keys" target="_blank" rel="noopener noreferrer">OpenWeather API key</a> to turn on OpenWeather data. Without a key, the app keeps using free Open-Meteo data.</p>
-    <label for="kdInput">OpenWeather API key</label>
-    <div class="kd-row">
-      <input id="kdInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your OpenWeather API key">
-      <button type="button" class="kd-btn" id="kdShow" aria-pressed="false">Show</button>
-    </div>
-    <p class="kd-msg" id="kdMsg" role="status" aria-live="polite"></p>
-    <div class="kd-actions">
-      <button type="button" class="kd-btn" id="kdTest">Test key</button>
-      <button type="submit" class="kd-btn primary" id="kdSave">Save</button>
-      <button type="button" class="kd-btn danger" id="kdRemove">Remove</button>
-    </div>
-    <small class="kd-note">🔒 Your key is stored only in this browser. It is not written into the website’s code and is only sent to OpenWeather.</small>
-  </form>
-</dialog>
-
-<div class="toast" id="toast" hidden></div>
-
+<aside id="nav">
+  <div class="brand"><svg><use href="#logo"/></svg><div><h1>NMDIEMS</h1><small>Disaster Intelligence &amp; Emergency Mapping System</small></div></div>
+  <nav></nav>
+  <div class="nav-foot">Informational use only.<br>Emergency? Call 911 / your DRRMO.</div>
+</aside>
+<main>
+<header>
+  <button id="menu" aria-label="Menu">☰</button>
+  <form id="sf"><input id="q" placeholder="Search a place in Region X (e.g. Libona, Bukidnon)" minlength="3" required autocomplete="off"><button>Search</button></form>
+  <span id="status" class="mut"></span>
+  <span class="sp"></span>
+  <span id="clock" class="clock"></span>
+  <button id="kpill" class="pill off" title="Change OpenWeather API key">Weather: no key</button>
+</header>
+<div id="grid">
+  <section class="card wide" id="c-over" data-v="dashboard"><h2>Regional Overview</h2><div class="b"></div></section>
+  <section class="card wide" id="mapcard" data-v="dashboard map weather quake landslide flood facilities">
+    <div class="row"><h2>Disaster Map</h2><span class="sp"></span>
+      <button id="b-reset">Reset</button><button id="b-loc">My location</button><button id="b-full">Full screen</button><button id="b-ref">Refresh data</button></div>
+    <div id="map"></div>
+  </section>
+  <section class="card" id="c-weather" data-v="dashboard weather"><h2>Weather Intelligence <small>OpenWeather</small></h2><div class="b"></div></section>
+  <section class="card" id="c-quake" data-v="dashboard quake"><h2>Recent Earthquakes <small>USGS</small></h2><div class="b"></div></section>
+  <section class="card" id="c-ls" data-v="dashboard landslide"><h2>Landslide Risk <small>DENR-MGB</small></h2><div class="b"></div><div class="n"></div></section>
+  <section class="card" id="c-fl" data-v="dashboard flood"><h2>Flood Risk <small>DENR-MGB</small></h2><div class="b"></div><div class="n"></div></section>
+  <section class="card" id="c-alerts" data-v="dashboard"><h2>Disaster Alerts <small>GDACS</small></h2><div class="b"></div></section>
+  <section class="card" id="c-volc" data-v="dashboard"><h2>Volcanic &amp; Natural Events <small>NASA EONET</small></h2><div class="b"></div></section>
+  <section class="card" id="c-fac" data-v="dashboard facilities"><h2>Emergency Facilities <small>BetterGov PH</small></h2>
+    <div class="row">Radius <select id="rad"><option value="5000">5 km</option><option value="10000" selected>10 km</option><option value="20000">20 km</option></select><button id="b-fac">Search nearby</button></div><div class="b"></div></section>
+  <section class="card wide" id="c-src" data-v="dashboard"><h2>Data Source Information</h2><div class="b"></div></section>
+  <section class="card wide" id="c-rep" data-v="report"><h2>Regional Disaster Information Report</h2>
+    <div class="row"><button id="b-print">Print / Save PDF</button><button id="b-dl">Download .txt</button></div><div class="b"></div>
+    <p class="mut">Informational reference only. This is not an official emergency assessment. For emergencies contact local DRRMO / 911.</p></section>
+  <section class="card wide" id="c-set" data-v="settings"><h2>Settings · OpenWeather API</h2>
+    <div class="row"><input id="key" type="password" placeholder="Paste your OpenWeather API key" autocomplete="off" spellcheck="false">
+      <button id="k-show">Show</button><button id="k-save">Save</button><button id="k-test">Test connection</button><button id="k-clear">Clear</button></div>
+    <p id="k-status" class="mut">No key saved.</p>
+    <ol class="mut"><li>Create an account at <a href="https://home.openweathermap.org/users/sign_up" target="_blank" rel="noopener">home.openweathermap.org</a> and generate a key (<a href="https://openweathermap.org/api" target="_blank" rel="noopener">API docs</a>).</li>
+      <li>Paste it above and click Save. New keys can take up to a few hours to activate.</li>
+      <li>The key is kept in <b>sessionStorage</b> only and never hardcoded. Use a backend proxy for real deployments.</li></ol>
+    <p class="mut">Works without a key: map, search, earthquakes, hazard layers, alerts, facilities. Requires a key: live weather.</p></section>
+</div>
+</main>
+<div id="toast"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-<script src="manager.js"></script>
 <script src="app.js"></script>
+<script src="gate.js"></script>
 </body>
 </html>
